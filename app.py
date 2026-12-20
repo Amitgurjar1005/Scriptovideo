@@ -451,9 +451,12 @@ class Handler(BaseHTTPRequestHandler):
                     traceback.print_exc()
             buf = io.BytesIO()
             img.save(buf, "PNG")
+            import storyboard
+            structured = storyboard.to_dict(storyboard.from_plan(plan))
             lang = plan.get("language") or "en-IN"
             self._json({"image": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(),
                         "understood": plan["understood"], "notes": plan["warnings"], "style": plan.get("style"),
+                        "storyboard": structured,
                         "cast": {n: {"type": c["type"], "voice": (c.get("opts") or {}).get("voice") or ""}
                                  for n, c in plan["characters"].items()},
                         "types": list(cartoon.TYPES), "language": lang})

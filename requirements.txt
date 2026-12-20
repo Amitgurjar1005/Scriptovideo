@@ -1,3 +1,4 @@
 edge-tts>=7.0
 pillow>=10.0
 numpy>=1.20
+pydantic>=2.7

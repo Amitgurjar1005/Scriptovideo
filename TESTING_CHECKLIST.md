@@ -15,7 +15,7 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | ID | Test | Expected result | Status |
 | --- | --- | --- | --- |
 | S01 | Plain English story | Correct scenes and narration | [ ] Not run |
-| S02 | Multi-character dialogue | Correct speaker assignments | [ ] Not run |
+| S02 | Multi-character dialogue | Correct speaker assignments | [x] Pydantic storyboard test preserved both RAVI and PRIYA speaker assignments |
 | S03 | Hindi story | Correct characters and scenes | [ ] Not run |
 | S04 | Hinglish story | Both languages interpreted | [ ] Not run |
 | S05 | Marathi story | Correct language identification | [ ] Not run |
@@ -137,7 +137,9 @@ The pasted checklist ended before these six test definitions. Add the exact case
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -m unittest discover -s tests -v`: 7 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -m unittest discover -s tests -v`: 9 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
+- `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
 - `diagnostics.py` reported missing FFmpeg and FFprobe when `PATH` was masked; it found both normally. No video render benchmark has been run yet.

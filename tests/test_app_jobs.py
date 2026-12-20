@@ -10,10 +10,11 @@ from unittest.mock import patch
 
 # The job tests cover app.py's queue and file-publish boundary, not the renderer.
 # Keep them runnable without the optional rendering dependencies installed.
-sys.modules.setdefault("cartoon", types.ModuleType("cartoon"))
-sys.modules.setdefault("script2video", types.ModuleType("script2video"))
-sys.modules["script2video"].DEFAULT_VOICE = "test-voice"
-import app
+fake_cartoon = types.ModuleType("cartoon")
+fake_script2video = types.ModuleType("script2video")
+fake_script2video.DEFAULT_VOICE = "test-voice"
+with patch.dict(sys.modules, {"cartoon": fake_cartoon, "script2video": fake_script2video}):
+    import app
 
 
 class RenderJobTests(unittest.TestCase):
