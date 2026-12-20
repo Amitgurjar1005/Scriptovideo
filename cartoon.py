@@ -2691,10 +2691,18 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
         n_workers = workers if workers is not None else max(1, min(6, (os.cpu_count() or 2) - 1))
         progress("Animating %d frames (%.0f seconds of video) on %d CPU core%s..." % (
             nframes, total, n_workers, "s" if n_workers > 1 else ""))
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        # Keep FFmpeg diagnostics off a pipe: a full stderr pipe can block the
+        # encoder while the parent is still feeding frames on stdin.
+        err_file = tempfile.TemporaryFile()
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=err_file)
+        except BaseException:
+            err_file.close()
+            raise
         step = max(1, nframes // 10)
         t0 = time.time()
         pool = None
+        frames_complete = False
         try:
             if n_workers > 1:
                 import multiprocessing as mp
@@ -2712,14 +2720,45 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
                 if f % step == 0 and f:
                     progress("  %d%%" % (100 * f // nframes))
             proc.stdin.close()
-        except BrokenPipeError:
-            pass
+            frames_complete = True
+        except BaseException:
+            try:
+                proc.stdin.close()
+            except (BrokenPipeError, OSError):
+                pass
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            err_file.close()
+            raise
         finally:
             if pool is not None:
-                pool.terminate()
+                if frames_complete:
+                    pool.close()
+                else:
+                    pool.terminate()
+                pool.join()
             _RENDER = None
-        err = proc.stderr.read().decode(errors="replace")
-        if proc.wait() != 0:
+        try:
+            rc = proc.wait()
+        except BaseException:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            raise
+        finally:
+            err_file.seek(0)
+            err = err_file.read().decode(errors="replace")
+            err_file.close()
+        if rc != 0:
             raise RuntimeError("ffmpeg failed: " + err[-1500:])
         if srt:
             sp = os.path.splitext(output)[0] + ".srt"
