@@ -1,0 +1,7 @@
+.venv/
+output/
+uploads/
+__pycache__/
+.cache/
+logs/
+.app.pid

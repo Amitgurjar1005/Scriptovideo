@@ -1,0 +1,11 @@
+title: How Parking Citations Work
+
+## Issuing a citation
+An officer records the vehicle plate, the location and the violation. The citation is saved in the system right away.
+
+## Paying online
+[image: sample-image.png]
+The vehicle owner can look up the citation and pay by card. Payment plans are available for larger amounts.
+
+## Appeals
+If the owner disagrees, they can file an appeal. A reviewer checks the evidence and sends a decision.

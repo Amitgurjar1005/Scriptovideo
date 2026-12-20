@@ -1,0 +1,23 @@
+title: Ravi and the Parking Ticket
+language: en-IN
+character: RAVI, man, shirt=green
+character: PRIYA, woman, shirt=pink
+character: OFFICER KHAN, officer
+character: MINU, girl
+
+scene: street
+NARRATOR: One sunny morning, Ravi parked his car on Main Street.
+RAVI: (happy) What a lovely day! (wave)
+OFFICER KHAN: (point) Excuse me, sir. This is a no parking zone.
+RAVI: (surprised) Oh no! I did not see the sign.
+OFFICER KHAN: Here is your citation. You can pay it online.
+
+scene: home
+RAVI: (sad) Priya, I got a parking ticket today.
+PRIYA: (think) Don't worry. Let us pay it on the website.
+MINU: (laugh) Papa, next time park in the parking lot! (jump)
+RAVI: (laugh) You are right, Minu!
+
+scene: parking, RAVI, MINU
+NARRATOR: And from that day, Ravi always used the parking lot.
+MINU: (happy) Yay! (jump)
