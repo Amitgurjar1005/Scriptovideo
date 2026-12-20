@@ -11,12 +11,15 @@ import json
 import os
 import re
 import time
+import tempfile
+import threading
 import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, ".cache", "translations.json")
 _cache = None
+_cache_lock = threading.RLock()
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 # the letters each language is written in (Marathi shares Devanagari with Hindi)
 SCRIPTS = {"hi": "\u0900-\u097F", "mr": "\u0900-\u097F", "bn": "\u0980-\u09FF", "gu": "\u0A80-\u0AFF",
@@ -45,21 +48,34 @@ def detect_lang(text):
 
 def _load():
     global _cache
-    if _cache is None:
-        try:
-            with open(CACHE, encoding="utf-8") as f:
-                _cache = json.load(f)
-        except Exception:
-            _cache = {}
-    return _cache
+    with _cache_lock:
+        if _cache is None:
+            try:
+                with open(CACHE, encoding="utf-8") as f:
+                    loaded = json.load(f)
+                _cache = loaded if isinstance(loaded, dict) else {}
+            except (OSError, ValueError, TypeError):
+                _cache = {}
+        return _cache
 
 
 def _save():
-    os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-    tmp = CACHE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(_cache, f, ensure_ascii=False)
-    os.replace(tmp, CACHE)
+    # Callers may translate concurrently. A unique same-directory temporary file
+    # keeps writes atomic without letting two threads overwrite the same .tmp file.
+    with _cache_lock:
+        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix="translations-", suffix=".tmp", dir=os.path.dirname(CACHE))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(_cache, f, ensure_ascii=False)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, CACHE)
+        finally:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
 
 
 def _looks_right(text, tgt):
@@ -116,10 +132,11 @@ def translate_text(text, src, tgt):
     cache = _load()
     key = "mt2|%s|%s|%s" % (src, tgt, text)           # mt2: picked with the machine-translation preference
     old_key = "%s|%s|%s" % (src, tgt, text)
-    if key in cache:
-        return cache[key]
-    if old_key in cache and not _quota_left[0]:        # daily limit reached earlier in this run
-        return cache[old_key]
+    with _cache_lock:
+        if key in cache:
+            return cache[key]
+        if old_key in cache and not _quota_left[0]:    # daily limit reached earlier in this run
+            return cache[old_key]
     out, err = None, None
     for attempt in range(3):
         try:
@@ -133,9 +150,11 @@ def translate_text(text, src, tgt):
             if _looks_right(out, tgt):
                 break
         except RuntimeError:
-            if old_key in cache:                       # daily limit reached: the older translation will do
+            with _cache_lock:
+                old_translation = cache.get(old_key)
+            if old_translation:                        # daily limit reached: the older translation will do
                 _quota_left[0] = False
-                return cache[old_key]
+                return old_translation
             raise
         except Exception as e:
             err = e
@@ -143,8 +162,9 @@ def translate_text(text, src, tgt):
     if not _looks_right(out, tgt):
         raise RuntimeError("Could not translate \"%s\" (%s). Check the internet connection." % (text[:50], err))
     out = out.replace("&#39;", "'").replace("&quot;", '"').replace("&amp;", "&")
-    cache[key] = out
-    _save()
+    with _cache_lock:
+        cache[key] = out
+        _save()
     return out
 
 
