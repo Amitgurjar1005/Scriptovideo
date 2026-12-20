@@ -6,6 +6,7 @@ import json
 import os
 import queue
 import re
+import sqlite3
 import sys
 import threading
 import time
@@ -24,6 +25,8 @@ UPLOAD_DIR = os.path.join(HERE, "uploads")
 HOST, PORT = "127.0.0.1", int(os.environ.get("PORT", "8765"))
 JOBS = {}
 JOB_QUEUE = queue.Queue(maxsize=3)  # one active render and at most three waiting jobs
+JOB_DB = os.path.join(OUT_DIR, "jobs.sqlite3")
+_job_db_lock = threading.RLock()
 _worker_lock = threading.Lock()
 _worker_started = False
 _voice_cache = []
@@ -55,6 +58,62 @@ def _cleanup_jobs():
     for job_id, job in list(JOBS.items()):
         if job.get("state") in ("done", "error") and job.get("updated", job.get("started", 0)) < cutoff:
             JOBS.pop(job_id, None)
+    with _job_db_lock, sqlite3.connect(JOB_DB) as db:
+        db.execute("DELETE FROM jobs WHERE state IN ('done', 'error') AND updated < ?", (cutoff,))
+
+
+def _persist_job(job_id, data=None, kind=None):
+    job = JOBS.get(job_id)
+    if job is None:
+        return
+    with _job_db_lock:
+        os.makedirs(os.path.dirname(JOB_DB), exist_ok=True)
+        with sqlite3.connect(JOB_DB) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS jobs (
+                        job_id TEXT PRIMARY KEY, payload TEXT NOT NULL, snapshot TEXT NOT NULL,
+                        state TEXT NOT NULL, updated REAL NOT NULL, kind TEXT NOT NULL DEFAULT 'render')""")
+            row = db.execute("SELECT payload, kind FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+            payload = json.dumps(data, ensure_ascii=False) if data is not None else (row[0] if row else "{}")
+            job_kind = kind or (row[1] if row else "render")
+            db.execute("""INSERT OR REPLACE INTO jobs(job_id, payload, snapshot, state, updated, kind)
+                          VALUES (?, ?, ?, ?, ?, ?)""",
+                       (job_id, payload, json.dumps(job, ensure_ascii=False), job.get("state", "queued"),
+                        job.get("updated", time.time()), job_kind))
+
+
+def _initialize_job_store():
+    global _worker_started
+    os.makedirs(OUT_DIR, exist_ok=True)
+    with _job_db_lock, sqlite3.connect(JOB_DB) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS jobs (
+                    job_id TEXT PRIMARY KEY, payload TEXT NOT NULL, snapshot TEXT NOT NULL,
+                    state TEXT NOT NULL, updated REAL NOT NULL, kind TEXT NOT NULL DEFAULT 'render')""")
+        rows = db.execute("SELECT job_id, payload, snapshot, state, kind FROM jobs ORDER BY updated").fetchall()
+        for job_id, payload, snapshot, state, kind in rows:
+            try:
+                job = json.loads(snapshot)
+                data = json.loads(payload)
+            except (TypeError, ValueError):
+                continue
+            if state == "running":
+                job.update(state="error", error="Application restarted while this job was running.",
+                           stage="Interrupted by application restart", updated=time.time())
+                db.execute("UPDATE jobs SET snapshot = ?, state = 'error', updated = ? WHERE job_id = ?",
+                           (json.dumps(job, ensure_ascii=False), job["updated"], job_id))
+            JOBS[job_id] = job
+            if state == "queued":
+                try:
+                    JOB_QUEUE.put_nowait((job_id, kind, data))
+                except queue.Full:
+                    job.update(state="error", error="Could not restore queued job: render queue is full.",
+                               stage="Restore failed", updated=time.time())
+                    db.execute("UPDATE jobs SET snapshot = ?, state = 'error', updated = ? WHERE job_id = ?",
+                               (json.dumps(job, ensure_ascii=False), job["updated"], job_id))
+    if not JOB_QUEUE.empty():
+        with _worker_lock:
+            if not _worker_started:
+                threading.Thread(target=_job_worker, name="scriptovideo-job-worker", daemon=True).start()
+                _worker_started = True
 
 
 def _job_worker():
@@ -65,10 +124,12 @@ def _job_worker():
             if not job:
                 continue
             job.update(state="running", updated=time.time())
+            _persist_job(job_id)
             if kind == "render":
                 run_job(job_id, data)
             else:
                 run_writer(job_id, data)
+            _persist_job(job_id)
         finally:
             JOB_QUEUE.task_done()
 
@@ -79,10 +140,13 @@ def _enqueue(job_id, kind, data):
         if not _worker_started:
             threading.Thread(target=_job_worker, name="scriptovideo-job-worker", daemon=True).start()
             _worker_started = True
+    _persist_job(job_id, data, kind)
     try:
         JOB_QUEUE.put_nowait((job_id, kind, data))
     except queue.Full:
         JOBS.pop(job_id, None)
+        with _job_db_lock, sqlite3.connect(JOB_DB) as db:
+            db.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
         return False
     return True
 
@@ -718,6 +782,7 @@ loadSettings(); loadTemplates(); loadVoices(); refreshList();
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     os.makedirs(UPLOAD_DIR, exist_ok=True)
+    _initialize_job_store()
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     url = "http://localhost:%d" % PORT
     print("Script to Video is running at %s  (Ctrl+C to stop)" % url)

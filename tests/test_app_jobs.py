@@ -1,4 +1,6 @@
 import os
+import json
+import sqlite3
 import sys
 import tempfile
 import types
@@ -48,6 +50,21 @@ class RenderJobTests(unittest.TestCase):
 
     def test_render_queue_is_bounded(self):
         self.assertEqual(app.JOB_QUEUE.maxsize, 3)
+
+    def test_restart_marks_interrupted_render_as_error(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(app, "JOB_DB", os.path.join(folder, "jobs.sqlite3")), \
+                patch.dict(app.JOBS, {}, clear=True):
+            snapshot = {"state": "running", "log": [], "started": 10, "updated": 10}
+            with sqlite3.connect(app.JOB_DB) as db:
+                db.execute("""CREATE TABLE jobs (
+                          job_id TEXT PRIMARY KEY, payload TEXT NOT NULL, snapshot TEXT NOT NULL,
+                          state TEXT NOT NULL, updated REAL NOT NULL,
+                          kind TEXT NOT NULL DEFAULT 'render')""")
+                db.execute("INSERT INTO jobs(job_id, payload, snapshot, state, updated) VALUES (?, ?, ?, ?, ?)",
+                           ("interrupted", "{}", json.dumps(snapshot), "running", 10))
+            app._initialize_job_store()
+            self.assertEqual(app.JOBS["interrupted"]["state"], "error")
+            self.assertIn("restarted", app.JOBS["interrupted"]["error"])
 
 
 if __name__ == "__main__":
