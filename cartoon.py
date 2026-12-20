@@ -2621,6 +2621,11 @@ def write_srt(tl, path):
 _RENDER = None
 
 
+def _init_render_worker(renderer):
+    global _RENDER
+    _RENDER = renderer
+
+
 def _render_frame(i):
     return _RENDER.frame(i / FPS).tobytes()
 
@@ -2715,9 +2720,31 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
         try:
             if n_workers > 1:
                 import multiprocessing as mp
-                _RENDER = r
-                pool = mp.get_context("fork").Pool(n_workers)
-                frames = pool.imap(_render_frame, range(nframes), chunksize=6)
+                import pickle
+                import copy
+                render_for_workers = copy.copy(r)
+                # Callbacks often close over the web job object and cannot be
+                # serialized for Windows' spawn context. Workers only need the
+                # renderer, so use a plain progress function in their copy.
+                render_for_workers.progress = print
+                try:
+                    pickle.dumps(render_for_workers)
+                except Exception as e:
+                    n_workers = 1
+                    progress("Using one rendering worker (renderer is not portable: %s)" % e)
+                if n_workers > 1:
+                    try:
+                        pool = mp.get_context().Pool(n_workers, initializer=_init_render_worker,
+                                                     initargs=(render_for_workers,))
+                    except Exception as e:
+                        n_workers = 1
+                        progress("Using one rendering worker (could not start process pool: %s)" % e)
+                    if pool is not None:
+                        frames = pool.imap(_render_frame, range(nframes), chunksize=6)
+                    else:
+                        frames = (r.frame(f / FPS).tobytes() for f in range(nframes))
+                else:
+                    frames = (r.frame(f / FPS).tobytes() for f in range(nframes))
             else:
                 frames = (r.frame(f / FPS).tobytes() for f in range(nframes))
             for f, data in enumerate(frames):
@@ -2752,7 +2779,6 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
                 else:
                     pool.terminate()
                 pool.join()
-            _RENDER = None
         try:
             rc = proc.wait()
         except BaseException:
