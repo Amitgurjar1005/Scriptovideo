@@ -22,7 +22,7 @@ if (-not (Test-Path $venvPython)) {
 }
 & $venvPython -m pip install --upgrade pip
 if ($LASTEXITCODE -ne 0) { throw 'Could not upgrade pip.' }
-& $venvPython -m pip install -r (Join-Path $PSScriptRoot 'requirements.txt')
+& $venvPython -m pip install --require-hashes -r (Join-Path $PSScriptRoot 'requirements.lock')
 if ($LASTEXITCODE -ne 0) { throw 'Could not install Python dependencies.' }
 & $venvPython (Join-Path $PSScriptRoot 'diagnostics.py')
 if ($LASTEXITCODE -ne 0) { throw 'Diagnostics found missing requirements. Install FFmpeg and run this script again.' }

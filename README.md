@@ -4,7 +4,7 @@ Turns a text script into an MP4 video with voiceover, captions and optional pict
 
 ## Install
 
-Python 3.8 or newer is required. Install the project dependencies and check for FFmpeg and FFprobe:
+Python 3.8 or newer is required. Install the pinned project dependencies and check for FFmpeg and FFprobe:
 
 ```bash
 ./install.sh
@@ -17,7 +17,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\install.ps1
 ```
 
-FFmpeg and FFprobe are installed separately. If diagnostics report either tool missing, install FFmpeg for your operating system and run the installer again. The installers can be rerun after an interrupted setup and use a project-local `.venv`.
+FFmpeg and FFprobe are installed separately. If diagnostics report either tool missing, install FFmpeg for your operating system and run the installer again. The installers can be rerun after an interrupted setup and use a project-local `.venv`. `requirements.txt` contains the supported dependency ranges; `requirements.lock` pins transitive versions and hashes across supported Python versions and platforms.
 
 ## Start the app
 
@@ -61,3 +61,9 @@ Without `##` headings, each paragraph becomes one scene. Image paths are relativ
 Run `python diagnostics.py` (or use the virtual environment's Python) to check Python packages, FFmpeg and FFprobe. The voices use Microsoft Edge's online text-to-speech service; internet access is required and spoken script text is sent to Microsoft. Non-Latin scripts get a matching font automatically.
 
 Full feature notes: [PROJECT_NOTES.md](PROJECT_NOTES.md).
+
+To refresh the dependency lock with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv pip compile --universal --python-version 3.8 --generate-hashes -o requirements.lock requirements.txt
+```

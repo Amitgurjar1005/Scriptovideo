@@ -111,12 +111,12 @@ For each render, record total rendering time, peak RAM, CPU and GPU utilization 
 | ID | Scenario | Expected result | Status |
 | --- | --- | --- | --- |
 | F01 | Internet disconnects during generation | Clear error and recovery | [ ] Not run |
-| F02 | FFmpeg is missing | Startup diagnostics identify it | [ ] Not run |
+| F02 | FFmpeg is missing | Startup diagnostics identify it | [x] Verified diagnostics reported missing FFmpeg and FFprobe with both removed from `PATH` |
 | F03 | Application crashes during rendering | No corrupt video published | [~] Unit checks cover failed-render cleanup; no process-crash render run |
 | F04 | User cancels rendering | Workers and subprocesses stop | [~] Cancellation and cleanup logic have mocked unit coverage; real FFmpeg cancellation not run |
 | F05 | Two videos submitted with identical names | Unique output files | [x] Unique output names verified with a mocked renderer in `test_app_jobs.py` |
 | F06 | Application restarts during rendering | Job marked interrupted or recoverable | [x] SQLite startup recovery verified with a persisted running-job fixture in `test_app_jobs.py` |
-| F07 | Invalid or empty script | Useful validation message | [ ] Not run |
+| F07 | Invalid or empty script | Useful validation message | [x] Empty script POST returned HTTP 400 with `Script is empty` |
 | F08 | Not included in the pasted checklist | Definition needed | [ ] Not specified |
 
 ## Interface and compatibility — 6 cases
@@ -136,12 +136,14 @@ The pasted checklist ended before these six test definitions. Add the exact case
 
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
-- `python3 -m unittest discover -s tests -v`: 7 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
+- `./.venv/bin/python -m unittest discover -s tests -v`: 7 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
-- `diagnostics.py` found FFmpeg and FFprobe, but reported that `edge-tts` and NumPy are absent from this environment. End-to-end render tests are therefore pending.
+- `diagnostics.py` reported missing FFmpeg and FFprobe when `PATH` was masked; it found both normally. No video render benchmark has been run yet.
 
 ## Test environment record
 
 | Date | OS | Python | FFmpeg | FFprobe | Dependencies | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-12-20 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | Pillow 12.1.1; edge-tts and NumPy missing | Unit suite available; full render unavailable |
+| 2026-12-20 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | Lock install, unit suite and app HTTP smoke checks passed; render benchmarks pending |
