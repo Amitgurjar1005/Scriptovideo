@@ -42,13 +42,27 @@ THEMES = {
     "light": {"bg_top": (248, 249, 252), "bg_bottom": (222, 230, 242), "heading": (20, 30, 50),
               "text": (255, 255, 255), "caption_bg": (20, 30, 50, 190), "accent": (30, 110, 220)},
 }
+_WINDOWS_FONTS = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
 FONT_CANDIDATES = {
     "bold": ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
              "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
-             "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"],
+             "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+             "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+             "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+             os.path.join(_WINDOWS_FONTS, "arialbd.ttf"),
+             os.path.join(_WINDOWS_FONTS, "segoeuib.ttf"),
+             os.path.join(_WINDOWS_FONTS, "NirmalaB.ttf")],
     "regular": ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                 "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"],
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                "/System/Library/Fonts/PingFang.ttc",
+                os.path.join(_WINDOWS_FONTS, "arial.ttf"),
+                os.path.join(_WINDOWS_FONTS, "segoeui.ttf"),
+                os.path.join(_WINDOWS_FONTS, "Nirmala.ttf"),
+                os.path.join(_WINDOWS_FONTS, "msyh.ttc"),
+                os.path.join(_WINDOWS_FONTS, "malgun.ttf")],
 }
 FPS = 25
 PAUSE_AFTER_SENTENCE = 0.35   # seconds of silence after each sentence
