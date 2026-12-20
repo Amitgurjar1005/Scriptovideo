@@ -2627,8 +2627,12 @@ def _render_frame(i):
 
 def build_cartoon(script_text, output, size="720p", language=None, progress=print, keep_temp=False,
                   bg_mode="drawn", kind="auto", music="auto", anim="full", cast=None, logo=None, intro=None,
-                  outro=None, srt=True, on_progress=None, workers=None):
+                  outro=None, srt=True, on_progress=None, workers=None, cancel_check=None):
     """Make the MP4. on_progress(fraction 0..1, seconds left or None, stage) is called as work goes on."""
+    def check_cancel():
+        if cancel_check and cancel_check():
+            raise InterruptedError("Render cancelled")
+
     global _RENDER
     if not shutil.which("ffmpeg"):
         raise RuntimeError("ffmpeg is not installed")
@@ -2662,13 +2666,17 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
         progress("Cast: " + ", ".join("%s (%s)" % (n, c["type"]) for n, c in plan["characters"].items()))
     workdir = tempfile.mkdtemp(prefix="cartoon_")
     try:
+        check_cancel()
         report(0.05, "Recording the voices")
         tl = build_timeline(plan, W, H, workdir, progress)
+        check_cancel()
         for n, c in plan["characters"].items():
             progress("  %s speaks with %s (pitch %s)" % (n, c["voice"], c["pitch"]))
         report(0.25, "Mixing music and sound effects")
         total = tl["total"]
+        check_cancel()
         track = make_soundtrack(plan, tl, music, progress)
+        check_cancel()
         wav = os.path.join(workdir, "track.wav")
         with wave.open(wav, "wb") as w:
             w.setnchannels(1)
@@ -2688,6 +2696,7 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
         report(0.33, "Preparing backgrounds")
         r = Renderer(plan, tl, W, H, bg_mode, progress)
         r.prepare_backgrounds()
+        check_cancel()
         n_workers = workers if workers is not None else max(1, min(6, (os.cpu_count() or 2) - 1))
         progress("Animating %d frames (%.0f seconds of video) on %d CPU core%s..." % (
             nframes, total, n_workers, "s" if n_workers > 1 else ""))
@@ -2712,6 +2721,7 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
             else:
                 frames = (r.frame(f / FPS).tobytes() for f in range(nframes))
             for f, data in enumerate(frames):
+                check_cancel()
                 proc.stdin.write(data)
                 if f % 12 == 0 and f:
                     el = time.time() - t0

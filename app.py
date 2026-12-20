@@ -24,6 +24,7 @@ OUT_DIR = os.path.join(HERE, "output")
 UPLOAD_DIR = os.path.join(HERE, "uploads")
 HOST, PORT = "127.0.0.1", int(os.environ.get("PORT", "8765"))
 JOBS = {}
+CANCEL_EVENTS = {}
 JOB_QUEUE = queue.Queue(maxsize=3)  # one active render and at most three waiting jobs
 JOB_DB = os.path.join(OUT_DIR, "jobs.sqlite3")
 _job_db_lock = threading.RLock()
@@ -58,6 +59,7 @@ def _cleanup_jobs():
     for job_id, job in list(JOBS.items()):
         if job.get("state") in ("done", "error") and job.get("updated", job.get("started", 0)) < cutoff:
             JOBS.pop(job_id, None)
+            CANCEL_EVENTS.pop(job_id, None)
     with _job_db_lock, sqlite3.connect(JOB_DB) as db:
         db.execute("DELETE FROM jobs WHERE state IN ('done', 'error') AND updated < ?", (cutoff,))
 
@@ -101,6 +103,7 @@ def _initialize_job_store():
                 db.execute("UPDATE jobs SET snapshot = ?, state = 'error', updated = ? WHERE job_id = ?",
                            (json.dumps(job, ensure_ascii=False), job["updated"], job_id))
             JOBS[job_id] = job
+            CANCEL_EVENTS[job_id] = threading.Event()
             if state == "queued":
                 try:
                     JOB_QUEUE.put_nowait((job_id, kind, data))
@@ -123,6 +126,10 @@ def _job_worker():
             job = JOBS.get(job_id)
             if not job:
                 continue
+            if CANCEL_EVENTS.get(job_id, threading.Event()).is_set():
+                job.update(state="cancelled", stage="Cancelled before starting", updated=time.time())
+                _persist_job(job_id)
+                continue
             job.update(state="running", updated=time.time())
             _persist_job(job_id)
             if kind == "render":
@@ -131,6 +138,7 @@ def _job_worker():
                 run_writer(job_id, data)
             _persist_job(job_id)
         finally:
+            CANCEL_EVENTS.pop(job_id, None)
             JOB_QUEUE.task_done()
 
 
@@ -145,6 +153,7 @@ def _enqueue(job_id, kind, data):
         JOB_QUEUE.put_nowait((job_id, kind, data))
     except queue.Full:
         JOBS.pop(job_id, None)
+        CANCEL_EVENTS.pop(job_id, None)
         with _job_db_lock, sqlite3.connect(JOB_DB) as db:
             db.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
         return False
@@ -176,13 +185,15 @@ def run_job(job_id, data):
                                   kind=data.get("kind") or "auto", music=music,
                                   anim=data.get("animation") or "full", cast=data.get("cast") or None,
                                   logo=_uploaded(data.get("logo")), intro=data.get("intro"),
-                                  outro=data.get("outro"), on_progress=prog)
+                                  outro=data.get("outro"), on_progress=prog,
+                                  cancel_check=lambda: CANCEL_EVENTS[job_id].is_set())
         else:
             job.update(stage="Recording and drawing slides")
             s2v.build_video(data["script"], out, voice=data.get("voice") or s2v.DEFAULT_VOICE,
                             rate=data.get("rate") or "+0%", size=data.get("size") or "1080p",
                             theme=data.get("theme") or "dark",
-                            title_card=bool(data.get("title_card", True)), progress=log)
+                            title_card=bool(data.get("title_card", True)), progress=log,
+                            cancel_check=lambda: CANCEL_EVENTS[job_id].is_set())
         meta = {k: v for k, v in data.items() if k != "script"}
         meta.update(script=data["script"], created=time.strftime("%Y-%m-%d %H:%M"))
         temp_meta = os.path.splitext(out)[0] + ".json"
@@ -197,6 +208,15 @@ def run_job(job_id, data):
         os.replace(out, final_out)  # publish the video only after all its sidecars are ready
         job.update(state="done", file=fname, srt=os.path.isfile(final_srt), pct=100, eta=0,
                    stage="Done", updated=time.time())
+    except InterruptedError as e:
+        for path in (out, locals().get("temp_meta"), locals().get("temp_srt"),
+                     locals().get("final_meta"), locals().get("final_srt"), locals().get("final_out")):
+            if path:
+                try:
+                    os.unlink(path)
+                except FileNotFoundError:
+                    pass
+        job.update(state="cancelled", error=str(e), stage="Cancelled", updated=time.time())
     except Exception as e:
         traceback.print_exc()
         for path in (out, locals().get("temp_meta"), locals().get("temp_srt"),
@@ -372,13 +392,30 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(raw.decode("utf-8") or "{}")
         except ValueError:
             return self._json({"error": "bad request"}, 400)
-        if u.path == "/generate":
+        if u.path.startswith("/cancel/"):
+            job_id = u.path.rsplit("/", 1)[-1]
+            job = JOBS.get(job_id)
+            if not job:
+                return self._json({"error": "job not found"}, 404)
+            if job.get("state") in ("done", "error", "cancelled"):
+                return self._json({"error": "job is already finished"}, 409)
+            if job.get("kind") == "writer" and job.get("state") == "running":
+                return self._json({"error": "script writing is already in progress and cannot be stopped"}, 409)
+            event = CANCEL_EVENTS.setdefault(job_id, threading.Event())
+            event.set()
+            if job.get("state") == "queued":
+                job.update(state="cancelled", stage="Cancelled", updated=time.time())
+            _persist_job(job_id)
+            return self._json({"ok": True, "state": job.get("state")})
+        elif u.path == "/generate":
             if not (data.get("script") or "").strip():
                 return self._json({"error": "Script is empty"}, 400)
             _cleanup_jobs()
             job_id = uuid.uuid4().hex
             JOBS[job_id] = {"state": "queued", "log": [], "file": None, "error": None, "pct": 0, "eta": None,
-                            "stage": "Waiting in render queue", "started": time.time(), "updated": time.time()}
+                            "stage": "Waiting in render queue", "kind": "render",
+                            "started": time.time(), "updated": time.time()}
+            CANCEL_EVENTS[job_id] = threading.Event()
             if not _enqueue(job_id, "render", data):
                 return self._json({"error": "Render queue is full. Wait for a job to finish and try again."}, 429)
             self._json({"job": job_id})
@@ -386,7 +423,9 @@ class Handler(BaseHTTPRequestHandler):
             _cleanup_jobs()
             job_id = uuid.uuid4().hex
             JOBS[job_id] = {"state": "queued", "log": [], "error": None,
-                            "stage": "Waiting in job queue", "started": time.time(), "updated": time.time()}
+                            "stage": "Waiting in job queue", "kind": "writer",
+                            "started": time.time(), "updated": time.time()}
+            CANCEL_EVENTS[job_id] = threading.Event()
             if not _enqueue(job_id, "writer", data):
                 return self._json({"error": "Job queue is full. Wait for a job to finish and try again."}, 429)
             self._json({"job": job_id})
@@ -576,7 +615,7 @@ To show a picture in a scene, use the Add image button. It inserts an image line
 <section class="card">
   <strong>Progress</strong>
   <div class="bar"><div id="barfill"></div></div>
-  <div id="stage"><span id="stagetxt">Ready.</span><span id="eta"></span></div>
+  <div id="stage"><span id="stagetxt">Ready.</span><span><span id="eta"></span> <button id="canceljob" hidden>Cancel job</button></span></div>
   <details><summary>Details</summary><div id="log">Ready.</div></details>
   <div id="result"></div>
   <div id="castbox" hidden>
@@ -649,16 +688,24 @@ $('usetpl').onclick = async () => {
 $('write').onclick = async () => {
   $('write').disabled = true; $('wstatus').textContent = 'Writing… (the free service can take up to a minute)';
   const lang = {hi:'Hindi'}[$('clang').value] || 'English';
-  const r = await fetch('/write',{method:'POST',headers:{'Content-Type':'application/json'},
+  let d;
+  try { const r = await fetch('/write',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({topic:$('topic').value, kind:$('wkind').value, language:lang})});
-  const d = await r.json();
+    d = await r.json(); if(!r.ok || d.error) throw new Error(d.error||'Could not start writing.');
+  } catch(e) { $('write').disabled=false; $('wstatus').textContent=String(e); return; }
+  let failures = 0;
   const t = setInterval(async ()=>{
-    const s = await (await fetch('/status/'+d.job)).json();
+    try {
+    const response = await fetch('/status/'+d.job);
+    if(!response.ok) throw new Error('Job status is unavailable.');
+    const s = await response.json(); failures=0;
     if(s.log && s.log.length) $('wstatus').textContent = s.log[s.log.length-1];
+    else if(s.state==='queued') $('wstatus').textContent='Waiting in job queue…';
     if(s.state==='done'){ clearInterval(t); $('write').disabled=false; $('cscript').value=s.text;
       if($('wkind').value==='poem') $('ckind').value='poem';
       $('wstatus').textContent = s.source==='ai' ? 'Written by the free AI - check it and Preview.' : 'The free AI is not available right now, so a template with your topic was used.'; }
     if(s.state==='error'){ clearInterval(t); $('write').disabled=false; $('wstatus').innerHTML='<span class="err">'+esc(s.error)+'</span>'; }
+    } catch(e) { if(++failures>=8){ clearInterval(t); $('write').disabled=false; $('wstatus').textContent=String(e); } }
   }, 1500);
 };
 
@@ -715,11 +762,20 @@ $('file').onchange = async () => {
 // ---------------- progress
 function fmtEta(s){ if(s==null) return ''; if(s<60) return 'about '+Math.max(1,s)+' s left'; return 'about '+Math.round(s/60)+' min left'; }
 function setProgress(pct, stage, eta){ $('barfill').style.width = (pct||0)+'%'; $('stagetxt').textContent = stage||''; $('eta').textContent = fmtEta(eta); }
+let activeJobId = null;
+$('canceljob').onclick = async () => {
+  if(!activeJobId) return;
+  $('canceljob').disabled = true; $('stagetxt').textContent = 'Cancelling…';
+  try { const r=await fetch('/cancel/'+activeJobId,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    const d=await r.json(); if(d.error){ $('stagetxt').textContent=d.error; $('canceljob').disabled=false; }
+  } catch(e) { $('stagetxt').textContent='Could not request cancellation: '+e; $('canceljob').disabled=false; }
+};
 function startJob(body, btn){
   btn.disabled = true; $('result').innerHTML=''; $('log').textContent='Starting...'; setProgress(1,'Starting');
   fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   .then(r=>r.json()).then(d=>{
     if(d.error){ $('log').innerHTML = '<span class="err">'+esc(d.error)+'</span>'; setProgress(0,d.error); btn.disabled=false; return; }
+    activeJobId = d.job; $('canceljob').hidden=false; $('canceljob').disabled=false;
     let failures = 0;
     const t = setInterval(async ()=>{
       try {
@@ -728,13 +784,15 @@ function startJob(body, btn){
       const s = await response.json(); failures = 0;
       $('log').textContent = (s.log||[]).join('\n') || (s.state==='queued' ? 'Waiting in queue...' : 'Working...'); $('log').scrollTop = 1e9;
       setProgress(s.pct, s.stage, s.eta);
-      if(s.state==='done'){ clearInterval(t); btn.disabled=false; setProgress(100,'Done - '+s.file); show(s.file,s.srt); refreshList(); }
+      if(s.state==='done'){ clearInterval(t); activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(100,'Done - '+s.file); show(s.file,s.srt); refreshList(); }
       if(s.state==='error'){ clearInterval(t); btn.disabled=false; setProgress(0,'Error');
+        activeJobId=null; $('canceljob').hidden=true;
         $('stagetxt').innerHTML = '<span class="err">Error: '+esc(s.error)+'</span>';
         $('log').innerHTML += '\n<span class="err">Error: '+esc(s.error)+'</span>'; }
-      } catch(e) { if(++failures >= 8){ clearInterval(t); btn.disabled=false; setProgress(0,'Status unavailable'); $('log').textContent=String(e); } }
+      if(s.state==='cancelled'){ clearInterval(t); activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Cancelled'); $('log').textContent=s.error||'Job cancelled.'; }
+      } catch(e) { if(++failures >= 8){ clearInterval(t); activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Status unavailable'); $('log').textContent=String(e); } }
     }, 1000);
-  }).catch(e=>{ btn.disabled=false; setProgress(0,'Could not submit job'); $('log').textContent=String(e); });
+  }).catch(e=>{ activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Could not submit job'); $('log').textContent=String(e); });
 }
 function castChanges(){ const out={}; Object.entries(cast).forEach(([n,c])=>{ if(c.changed) out[n]={type:c.type, voice:c.voice}; }); return out; }
 function cartoonBody(){ return {mode:'cartoon', name:$('cname').value, script:$('cscript').value, language:$('clang').value,

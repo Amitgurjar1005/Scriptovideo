@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image, ImageDraw, ImageFont
@@ -295,40 +296,65 @@ def render_frame(path, size, theme, heading="", caption="", image=None, is_title
 
 
 # --------------------------------------------------------------------------- video
-def _run(cmd):
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-    if r.returncode != 0:
-        raise RuntimeError("Command failed: %s\n%s" % (" ".join(cmd[:4]), r.stderr[-1500:]))
-    return r.stdout
+def _run(cmd, cancel_check=None):
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        proc = subprocess.Popen(cmd, stdout=stdout, stderr=stderr)
+        try:
+            while proc.poll() is None:
+                if cancel_check and cancel_check():
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+                    raise InterruptedError("Render cancelled")
+                time.sleep(0.1)
+            stdout.seek(0)
+            stderr.seek(0)
+            out = stdout.read().decode(errors="replace")
+            err = stderr.read().decode(errors="replace")
+        except BaseException:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            raise
+    if proc.returncode != 0:
+        raise RuntimeError("Command failed: %s\n%s" % (" ".join(cmd[:4]), err[-1500:]))
+    return out
 
 
-def audio_duration(path):
+def audio_duration(path, cancel_check=None):
     out = _run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                "-of", "default=nw=1:nk=1", path])
+                "-of", "default=nw=1:nk=1", path], cancel_check)
     return float(out.strip())
 
 
-def make_clip(frame, audio, out, hold):
-    dur = audio_duration(audio) + hold
+def make_clip(frame, audio, out, hold, cancel_check=None):
+    dur = audio_duration(audio, cancel_check) + hold
     _run(["ffmpeg", "-y", "-loglevel", "error",
           "-loop", "1", "-framerate", str(FPS), "-i", frame, "-i", audio,
           "-af", "apad", "-t", "%.3f" % dur,
           "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-pix_fmt", "yuv420p",
-          "-r", str(FPS), "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "160k", out])
+          "-r", str(FPS), "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "160k", out], cancel_check)
     return dur
 
 
-def concat(clips, out, workdir):
+def concat(clips, out, workdir, cancel_check=None):
     lst = os.path.join(workdir, "list.txt")
     with open(lst, "w") as f:
         for c in clips:
             f.write("file '%s'\n" % c.replace("'", "'\\''"))
     _run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst,
-          "-c", "copy", "-movflags", "+faststart", out])
+          "-c", "copy", "-movflags", "+faststart", out], cancel_check)
 
 
 def build_video(script_text, output, voice=None, rate="+0%", size="1080p", theme="dark",
-                title_card=True, keep_temp=False, progress=print, base_dir="."):
+                title_card=True, keep_temp=False, progress=print, base_dir=".", cancel_check=None):
     """Main entry point. Returns path of the MP4."""
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
@@ -359,10 +385,14 @@ def build_video(script_text, output, voice=None, rate="+0%", size="1080p", theme
         progress("Generating voice for %d segments (voice: %s)..." % (len(segs), voice))
         jobs = [(s[3], os.path.join(workdir, "a%04d.mp3" % i)) for i, s in enumerate(segs)]
         asyncio.run(_tts_many(jobs, voice, rate))
+        if cancel_check and cancel_check():
+            raise InterruptedError("Render cancelled")
 
         progress("Drawing %d slides..." % len(segs))
         frames = []
         for i, (heading, caption, image, _, is_title, _) in enumerate(segs):
+            if cancel_check and cancel_check():
+                raise InterruptedError("Render cancelled")
             fp = os.path.join(workdir, "f%04d.png" % i)
             render_frame(fp, dims, colors, heading, caption, image, is_title)
             frames.append(fp)
@@ -370,12 +400,14 @@ def build_video(script_text, output, voice=None, rate="+0%", size="1080p", theme
         progress("Encoding clips...")
         clips = [os.path.join(workdir, "c%04d.mp4" % i) for i in range(len(segs))]
         with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) // 2)) as ex:
-            durs = list(ex.map(lambda i: make_clip(frames[i], jobs[i][1], clips[i], segs[i][5]),
+            durs = list(ex.map(lambda i: make_clip(frames[i], jobs[i][1], clips[i], segs[i][5], cancel_check),
                                range(len(segs))))
 
         progress("Joining %d clips into the final video..." % len(clips))
         os.makedirs(os.path.dirname(os.path.abspath(output)) or ".", exist_ok=True)
-        concat(clips, output, workdir)
+        if cancel_check and cancel_check():
+            raise InterruptedError("Render cancelled")
+        concat(clips, output, workdir, cancel_check)
         progress("Done: %s (%.0f seconds)" % (output, sum(durs)))
         return output
     finally:

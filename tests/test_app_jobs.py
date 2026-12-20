@@ -3,6 +3,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from unittest.mock import patch
@@ -46,6 +47,22 @@ class RenderJobTests(unittest.TestCase):
                     patch.object(app.traceback, "print_exc"):
                 app.run_job("failure", {"script": "A test script", "name": "test"})
             self.assertEqual(app.JOBS.pop("failure")["state"], "error")
+            self.assertEqual(os.listdir(folder), [])
+
+    def test_cancelled_render_does_not_leave_library_video(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(app, "OUT_DIR", folder):
+            def cancel_after_partial(script, output, **kwargs):
+                with open(output, "wb") as stream:
+                    stream.write(b"partial")
+                raise InterruptedError("Render cancelled")
+
+            app.JOBS["cancelled"] = {"state": "running", "log": []}
+            app.CANCEL_EVENTS["cancelled"] = threading.Event()
+            app.CANCEL_EVENTS["cancelled"].set()
+            with patch.object(app.s2v, "build_video", side_effect=cancel_after_partial, create=True):
+                app.run_job("cancelled", {"script": "A test script", "name": "test"})
+            self.assertEqual(app.JOBS.pop("cancelled")["state"], "cancelled")
+            app.CANCEL_EVENTS.pop("cancelled", None)
             self.assertEqual(os.listdir(folder), [])
 
     def test_render_queue_is_bounded(self):
