@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import os
+import queue
 import re
 import sys
 import threading
@@ -22,6 +23,9 @@ OUT_DIR = os.path.join(HERE, "output")
 UPLOAD_DIR = os.path.join(HERE, "uploads")
 HOST, PORT = "127.0.0.1", int(os.environ.get("PORT", "8765"))
 JOBS = {}
+JOB_QUEUE = queue.Queue(maxsize=3)  # one active render and at most three waiting jobs
+_worker_lock = threading.Lock()
+_worker_started = False
 _voice_cache = []
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp")
 AUDIO_EXT = (".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac")
@@ -45,6 +49,44 @@ def _bg(data):
     return b if b in ("ai", "ai-3d", "ai-storybook", "ai-flat", "drawn") else "ai"
 
 
+def _cleanup_jobs():
+    """Bound the in-memory job history while keeping recent polling results."""
+    cutoff = time.time() - 24 * 60 * 60
+    for job_id, job in list(JOBS.items()):
+        if job.get("state") in ("done", "error") and job.get("updated", job.get("started", 0)) < cutoff:
+            JOBS.pop(job_id, None)
+
+
+def _job_worker():
+    while True:
+        job_id, kind, data = JOB_QUEUE.get()
+        try:
+            job = JOBS.get(job_id)
+            if not job:
+                continue
+            job.update(state="running", updated=time.time())
+            if kind == "render":
+                run_job(job_id, data)
+            else:
+                run_writer(job_id, data)
+        finally:
+            JOB_QUEUE.task_done()
+
+
+def _enqueue(job_id, kind, data):
+    global _worker_started
+    with _worker_lock:
+        if not _worker_started:
+            threading.Thread(target=_job_worker, name="scriptovideo-job-worker", daemon=True).start()
+            _worker_started = True
+    try:
+        JOB_QUEUE.put_nowait((job_id, kind, data))
+    except queue.Full:
+        JOBS.pop(job_id, None)
+        return False
+    return True
+
+
 def run_job(job_id, data):
     job = JOBS[job_id]
 
@@ -52,12 +94,14 @@ def run_job(job_id, data):
         job["log"].append(msg)
 
     def prog(frac, eta, stage):
-        job.update(pct=round(frac * 100, 1), eta=None if eta is None else int(eta), stage=stage)
+        job.update(pct=round(frac * 100, 1), eta=None if eta is None else int(eta), stage=stage,
+                   updated=time.time())
 
     try:
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        fname = "%s_%s.mp4" % (safe_name(data.get("name") or "video"), stamp)
-        out = os.path.join(OUT_DIR, fname)
+        fname = "%s_%s_%s.mp4" % (safe_name(data.get("name") or "video"), stamp, job_id)
+        final_out = os.path.join(OUT_DIR, fname)
+        out = os.path.join(OUT_DIR, os.path.splitext(fname)[0] + ".partial.mp4")
         if data.get("mode") == "cartoon":
             size = data.get("size") if data.get("size") in cartoon.SIZES else "720p"
             music = data.get("music") or "auto"
@@ -77,12 +121,28 @@ def run_job(job_id, data):
                             title_card=bool(data.get("title_card", True)), progress=log)
         meta = {k: v for k, v in data.items() if k != "script"}
         meta.update(script=data["script"], created=time.strftime("%Y-%m-%d %H:%M"))
-        with open(os.path.splitext(out)[0] + ".json", "w", encoding="utf-8") as f:
+        temp_meta = os.path.splitext(out)[0] + ".json"
+        with open(temp_meta, "w", encoding="utf-8") as f:
             json.dump(meta, f, ensure_ascii=False, indent=1)
-        job.update(state="done", file=fname, pct=100, eta=0, stage="Done")
+        temp_srt = os.path.splitext(out)[0] + ".srt"
+        final_meta = os.path.splitext(final_out)[0] + ".json"
+        final_srt = os.path.splitext(final_out)[0] + ".srt"
+        if os.path.isfile(temp_srt):
+            os.replace(temp_srt, final_srt)
+        os.replace(temp_meta, final_meta)
+        os.replace(out, final_out)  # publish the video only after all its sidecars are ready
+        job.update(state="done", file=fname, srt=os.path.isfile(final_srt), pct=100, eta=0,
+                   stage="Done", updated=time.time())
     except Exception as e:
         traceback.print_exc()
-        job.update(state="error", error=str(e))
+        for path in (out, locals().get("temp_meta"), locals().get("temp_srt"),
+                     locals().get("final_meta"), locals().get("final_srt"), locals().get("final_out")):
+            if path:
+                try:
+                    os.unlink(path)
+                except FileNotFoundError:
+                    pass
+        job.update(state="error", error=str(e), updated=time.time())
 
 
 def run_writer(job_id, data):
@@ -92,9 +152,9 @@ def run_writer(job_id, data):
         text, source = writer.write_script(data.get("topic"), data.get("kind") or "story",
                                            data.get("language") or "English", data.get("length") or "short",
                                            progress=lambda m: job["log"].append(m))
-        job.update(state="done", text=text, source=source)
+        job.update(state="done", text=text, source=source, updated=time.time())
     except Exception as e:
-        job.update(state="error", error=str(e))
+        job.update(state="error", error=str(e), updated=time.time())
 
 
 def library():
@@ -251,15 +311,20 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/generate":
             if not (data.get("script") or "").strip():
                 return self._json({"error": "Script is empty"}, 400)
-            job_id = uuid.uuid4().hex[:10]
-            JOBS[job_id] = {"state": "running", "log": [], "file": None, "error": None, "pct": 0, "eta": None,
-                            "stage": "Starting", "started": time.time()}
-            threading.Thread(target=run_job, args=(job_id, data), daemon=True).start()
+            _cleanup_jobs()
+            job_id = uuid.uuid4().hex
+            JOBS[job_id] = {"state": "queued", "log": [], "file": None, "error": None, "pct": 0, "eta": None,
+                            "stage": "Waiting in render queue", "started": time.time(), "updated": time.time()}
+            if not _enqueue(job_id, "render", data):
+                return self._json({"error": "Render queue is full. Wait for a job to finish and try again."}, 429)
             self._json({"job": job_id})
         elif u.path == "/write":
-            job_id = uuid.uuid4().hex[:10]
-            JOBS[job_id] = {"state": "running", "log": [], "error": None}
-            threading.Thread(target=run_writer, args=(job_id, data), daemon=True).start()
+            _cleanup_jobs()
+            job_id = uuid.uuid4().hex
+            JOBS[job_id] = {"state": "queued", "log": [], "error": None,
+                            "stage": "Waiting in job queue", "started": time.time(), "updated": time.time()}
+            if not _enqueue(job_id, "writer", data):
+                return self._json({"error": "Job queue is full. Wait for a job to finish and try again."}, 429)
             self._json({"job": job_id})
         elif u.path == "/cartoon/preview":
             try:
@@ -565,11 +630,11 @@ async function libAction(a, f){
   if(a==='delete'){ if(!confirm('Delete '+f+' (and its subtitles)? This cannot be undone.')) return;
     const d = await post('/library/delete',{file:f}); if(d.error) alert(d.error); $('result').innerHTML=''; return refreshList(); }
 }
-function show(f){
+function show(f, hasSrt=true){
   const srt = f.replace(/\.mp4$/,'.srt');
   $('result').innerHTML = `<video controls src="/video/${encodeURIComponent(f)}"></video>
     <div class="actions"><a href="/video/${encodeURIComponent(f)}?dl=1"><button>Download MP4</button></a>
-    <a href="/srt/${encodeURIComponent(srt)}"><button>Subtitles .srt</button></a>
+    ${hasSrt ? `<a href="/srt/${encodeURIComponent(srt)}"><button>Subtitles .srt</button></a>` : ''}
     <span class="hint">Saved in output/${esc(f)}</span></div>`;
 }
 
@@ -591,16 +656,21 @@ function startJob(body, btn){
   fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   .then(r=>r.json()).then(d=>{
     if(d.error){ $('log').innerHTML = '<span class="err">'+esc(d.error)+'</span>'; setProgress(0,d.error); btn.disabled=false; return; }
+    let failures = 0;
     const t = setInterval(async ()=>{
-      const s = await (await fetch('/status/'+d.job)).json();
-      $('log').textContent = s.log.join('\n') || 'Working...'; $('log').scrollTop = 1e9;
+      try {
+      const response = await fetch('/status/'+d.job);
+      if(!response.ok) throw new Error('Job status is unavailable.');
+      const s = await response.json(); failures = 0;
+      $('log').textContent = (s.log||[]).join('\n') || (s.state==='queued' ? 'Waiting in queue...' : 'Working...'); $('log').scrollTop = 1e9;
       setProgress(s.pct, s.stage, s.eta);
-      if(s.state==='done'){ clearInterval(t); btn.disabled=false; setProgress(100,'Done - '+s.file); show(s.file); refreshList(); }
+      if(s.state==='done'){ clearInterval(t); btn.disabled=false; setProgress(100,'Done - '+s.file); show(s.file,s.srt); refreshList(); }
       if(s.state==='error'){ clearInterval(t); btn.disabled=false; setProgress(0,'Error');
         $('stagetxt').innerHTML = '<span class="err">Error: '+esc(s.error)+'</span>';
         $('log').innerHTML += '\n<span class="err">Error: '+esc(s.error)+'</span>'; }
+      } catch(e) { if(++failures >= 8){ clearInterval(t); btn.disabled=false; setProgress(0,'Status unavailable'); $('log').textContent=String(e); } }
     }, 1000);
-  });
+  }).catch(e=>{ btn.disabled=false; setProgress(0,'Could not submit job'); $('log').textContent=String(e); });
 }
 function castChanges(){ const out={}; Object.entries(cast).forEach(([n,c])=>{ if(c.changed) out[n]={type:c.type, voice:c.voice}; }); return out; }
 function cartoonBody(){ return {mode:'cartoon', name:$('cname').value, script:$('cscript').value, language:$('clang').value,
