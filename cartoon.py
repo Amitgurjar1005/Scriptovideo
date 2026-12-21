@@ -1351,6 +1351,66 @@ def make_bubble(text, W, H, head_x, head_top, narrator=False, keys=()):
 VOICES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "voices.json")
 
 
+def _tts_cache_path(job):
+    import hashlib
+    key = hashlib.sha1(("%s|%s|%s|%s" % (job["text"], job["voice"], job["rate"], job["pitch"])).encode("utf-8")).hexdigest()[:24]
+    return os.path.join(TTS_CACHE, key + ".mp3")
+
+
+def _load_tts_cache(path, job):
+    """Copy a complete cached recording into a job, ignoring damaged cache entries."""
+    import json
+    meta = path + ".json"
+    if not os.path.isfile(path) or not os.path.isfile(meta):
+        return False
+    try:
+        if os.path.getsize(path) <= 0:
+            raise ValueError("empty cached audio")
+        with open(meta, encoding="utf-8") as f:
+            words = json.load(f)
+        if not isinstance(words, list) or any(
+                not isinstance(w, list) or len(w) != 3 or
+                not isinstance(w[0], (int, float)) or not isinstance(w[1], (int, float)) or
+                not isinstance(w[2], str) for w in words):
+            raise ValueError("invalid cached word timings")
+        shutil.copyfile(path, job["path"])
+        job["words"][:] = [tuple(w) for w in words]
+        return True
+    except (OSError, ValueError, TypeError):
+        # A bad cache is disposable. Removing the metadata makes the next save
+        # publish a fresh pair instead of repeatedly failing this job.
+        try:
+            os.unlink(meta)
+        except OSError:
+            pass
+        return False
+
+
+def _save_tts_cache(path, audio_path, words):
+    """Publish audio and word metadata with unique temporary files for concurrent renders."""
+    import json
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temps = []
+    try:
+        for suffix in (".mp3", ".json"):
+            fd, tmp = tempfile.mkstemp(prefix="tts-", suffix=suffix + ".tmp", dir=os.path.dirname(path))
+            os.close(fd)
+            temps.append(tmp)
+        shutil.copyfile(audio_path, temps[0])
+        with open(temps[1], "w", encoding="utf-8") as f:
+            json.dump(words or [], f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temps[0], path)
+        os.replace(temps[1], path + ".json")
+    finally:
+        for tmp in temps:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+
+
 def _voices(progress=print):
     """The voice list from the service (3 tries), saved to .cache so a short network drop doesn't stop a video."""
     import json
@@ -1416,14 +1476,8 @@ async def _tts_all(jobs, progress=print):
     done = [0]
 
     async def one(j):
-        import hashlib
-        import json
-        key = hashlib.sha1(("%s|%s|%s|%s" % (j["text"], j["voice"], j["rate"], j["pitch"])).encode("utf-8")).hexdigest()[:24]
-        cpath = os.path.join(TTS_CACHE, key + ".mp3")
-        if os.path.exists(cpath) and os.path.exists(cpath + ".json"):        # said before: reuse the recording
-            shutil.copyfile(cpath, j["path"])
-            with open(cpath + ".json", encoding="utf-8") as f:
-                j["words"][:] = [tuple(w) for w in json.load(f)]
+        cpath = _tts_cache_path(j)
+        if _load_tts_cache(cpath, j):
             done[0] += 1
             return
         async with sem:
@@ -1447,11 +1501,7 @@ async def _tts_all(jobs, progress=print):
                     if os.path.getsize(j["path"]) > 0:
                         done[0] += 1
                         try:
-                            os.makedirs(TTS_CACHE, exist_ok=True)
-                            shutil.copyfile(j["path"], cpath + ".tmp")
-                            with open(cpath + ".json", "w", encoding="utf-8") as f:
-                                json.dump(j.get("words") or [], f, ensure_ascii=False)
-                            os.replace(cpath + ".tmp", cpath)
+                            _save_tts_cache(cpath, j["path"], j.get("words"))
                         except OSError:
                             pass
                         return
@@ -1520,8 +1570,16 @@ def anim_options(level="full", style="story"):
 
 
 def _voice_words(words, a0, a1):
-    """Word timings that fall inside [a0, a1) seconds, made relative to a0."""
-    return [(w0 - a0, w1 - a0, tx) for (w0, w1, tx) in (words or []) if a0 - 0.05 <= w0 < a1]
+    """Word timings overlapping [a0, a1), clipped and made relative to a0."""
+    out = []
+    for w0, w1, tx in words or []:
+        if w1 <= a0 or w0 >= a1:
+            continue
+        start = max(0.0, w0 - a0)
+        end = min(a1 - a0, w1 - a0)
+        if end > start:
+            out.append((start, end, tx))
+    return out
 
 
 def build_timeline(plan, W, H, workdir=None, progress=print, fake_audio=False):

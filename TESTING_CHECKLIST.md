@@ -63,14 +63,14 @@ Review animation at normal speed and inspect individual frames wherever problems
 
 | ID | Test | Expected result | Status |
 | --- | --- | --- | --- |
-| V01 | Male and female characters | Appropriate voices | [ ] Not run |
-| V02 | Multiple characters | Distinguishable, consistent voices | [ ] Not run |
+| V01 | Male and female characters | Appropriate voices | [~] Mocked voice inventory assigns male/female pools; live voice recording and listening review remain |
+| V02 | Multiple characters | Distinguishable, consistent voices | [~] Reused male voice receives distinct pitch settings in a unit test; live listening review remains |
 | V03 | Indian names | Acceptable pronunciation | [ ] Not run |
-| V04 | Hindi and Hinglish | Natural speech | [ ] Not run |
+| V04 | Hindi and Hinglish | Natural speech | [~] Hindi translation preserves stage tags and applies speaker gender; live Hinglish TTS quality remains |
 | V05 | Background music | Dialogue remains clearly audible | [ ] Not run |
 | V06 | Sound effects | Synchronized with actions | [ ] Not run |
-| V07 | Subtitles | Correct text and timing | [ ] Not run |
-| V08 | TTS service unavailable | Controlled failure or fallback | [ ] Not run |
+| V07 | Subtitles | Correct text and timing | [~] SRT unit check verifies speaker text and timestamp bounds; live subtitle/audio alignment review remains |
+| V08 | TTS service unavailable | Controlled failure or fallback | [x] Mocked offline TTS produces a clear error with recovery guidance |
 
 Measure subtitle timing errors, audio clipping, successful voice generation and pronunciation quality.
 
@@ -174,19 +174,21 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -m unittest discover -s tests -v`: 38 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
 - Browser checks verified storyboard preview, Edit this version, and retained cast type/voice selections after a second preview.
 - Character profile unit tests cover 10-scene identity, distinct boys, child/adult model heights, accessories, and type/voice overrides; visual consistency still needs rendered-frame review.
-- Animation staging unit tests verify walking movement/leg cycles, faster running, chair alignment and sleep/wake state; rendered motion and visual quality still need review.
+- Animation staging unit tests verify walking movement/leg cycles, faster running, chair alignment and sleep/wake state; remaining visual review is tracked per case in the checklist.
 - Additional staging checks cover held-book state, character-to-character approach, hidden exit state and distinct layout positions for seven cast members.
 - A 720p built-in-drawing preview with seven characters showed distinct child/adult scale, three visually distinct boys, and all seven characters visible without overlap.
 - Browser check for an ambiguous story displayed the no-speaker warning and copied the understood version back into the editable script field.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
 - `diagnostics.py` reported missing FFmpeg and FFprobe when `PATH` was masked; it found both normally. No video render benchmark has been run yet.
+- Phase 5 tests cover concurrent and corrupt TTS cache recovery, male/female voice assignment, distinct pitch settings for reused voices, subtitle timing, offline TTS errors, and translation preservation of cast/stage metadata and Hindi speaker gender.
+- Reviewed 720p frames for chair sitting, sleeping, waking, book holding, character approach and entry/exit; the A07 front-facing orientation limitation remains recorded.
 
 ## Test environment record
 
