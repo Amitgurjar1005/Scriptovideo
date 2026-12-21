@@ -46,7 +46,7 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 
 | ID | Action | Expected result | Status |
 | --- | --- | --- | --- |
-| A01 | Walking | Smooth movement without foot sliding | [~] Staging unit test verifies movement and alternating leg poses; render review pending |
+| A01 | Walking | Smooth movement without foot sliding | [~] Staging state and rendered frame changes are verified; foot-sliding review pending |
 | A02 | Running | Appropriate speed and movement | [~] Staging unit test verifies greater displacement than walking; render review pending |
 | A03 | Sitting | Correct alignment with chair | [~] Seat position matches chair model; rendered alignment review pending |
 | A04 | Sleeping | Correct bed position and blanket coverage | [~] Sleeping state and bed prop are checked; rendered blanket review pending |
@@ -137,7 +137,7 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -m unittest discover -s tests -v`: 37 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -m unittest discover -s tests -v`: 38 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.

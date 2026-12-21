@@ -23,6 +23,17 @@ class AnimationStagingTests(unittest.TestCase):
         self.assertNotEqual(first["x"], later["x"])
         self.assertNotEqual(first["legs"], later["legs"])
 
+    def test_walking_frames_change_as_the_character_moves(self):
+        plan = cartoon.parse("character: RAVI, boy\nscene: park\nstage: RAVI walk\nRAVI: I am walking.")
+        width, height = cartoon.SIZES["720p"]
+        frame_timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, frame_timeline, width, height, "drawn", progress=lambda *_: None)
+        renderer.prepare_backgrounds()
+        start = frame_timeline["segs"][0]["start"]
+        first = renderer.frame(start + 0.2).tobytes()
+        second = renderer.frame(start + 0.4).tobytes()
+        self.assertNotEqual(first, second)
+
     def test_running_moves_faster_than_walking(self):
         walk_tl, walk = self.make_stage([("walk", "I am walking.")])
         run_tl, run = self.make_stage([("run", "I am running.")])
