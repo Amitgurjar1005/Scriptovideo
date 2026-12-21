@@ -284,6 +284,9 @@ New module `staging.py`: a small 2.5D stage per scene, driven only by what the s
   app's board / sofa / bench sits exactly over the picture's own one. AI pictures are asked to leave those out.
 - **Depth**: z 0 (front) .. 1 (back wall): further back = smaller and higher; everything (people and the parts of
   props) is drawn back-to-front, so the blanket covers the sleeper and the bed's front covers legs.
+- **Group perspective**: when staging is active, characters are placed on a shallow arc: the middle of a group
+  stands slightly closer to camera and people at the sides recede. The same base depth is kept when their action
+  starts, so scale and ground height follow the scene instead of popping to a flat row.
 - **Real poses**: sitting (bent legs, hands on lap), lying (head on the pillow, legs under the blanket, closed eyes,
   floating "z Z z"), sitting up in bed, bending over to someone with a reaching arm, writing at the board,
   running (bigger steps, leaning forward), holding things. The upper body bends at the hips.

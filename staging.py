@@ -471,7 +471,8 @@ class SceneStage:
         names = sorted(names, key=lambda n: 0 if n in wakers else 1)
         for nm in names:
             evs = by.get(nm, [])
-            home = (spots.get(nm, self.base.get(nm, {}).get("x", self.W / 2)), 0.0)
+            base = self.base.get(nm, {})
+            home = (spots.get(nm, base.get("x", self.W / 2)), base.get("z", 0.0))
             self.tracks[nm] = self._track(nm, evs, home)
 
     def _dur_to(self, a, b, speed):
@@ -487,7 +488,8 @@ class SceneStage:
                 return (pp.x, pp.z)
             return p.spot()
         if target in self.tracks or target in self.base:
-            other = self.position(target, t) if target in self.tracks else (self.base[target]["x"], 0.0)
+            other = self.position(target, t) if target in self.tracks else (
+                self.base[target]["x"], self.base[target].get("z", 0.0))
             ox, oz = other[0], other[1]
             if self._pose_at(target, t) in ("lie", "situp", "sit_bed") and "bed" in self.props:
                 return self.props["bed"].spot()
@@ -674,7 +676,8 @@ class SceneStage:
     def position(self, nm, t):
         k = self._kf(nm, t)
         if not k:
-            return (self.base.get(nm, {}).get("x", self.W / 2), 0.0)
+            base = self.base.get(nm, {})
+            return (base.get("x", self.W / 2), base.get("z", 0.0))
         p = 1.0 if k["dur"] <= 0 else _ease((t - k["t"]) / k["dur"]) if k["pose"] not in ("walk", "run") else \
             max(0.0, min(1.0, (t - k["t"]) / k["dur"]))
         return (k["x0"] + (k["x1"] - k["x0"]) * p, k["z0"] + (k["z1"] - k["z0"]) * p)

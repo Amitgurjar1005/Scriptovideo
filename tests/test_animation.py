@@ -16,6 +16,30 @@ class AnimationStagingTests(unittest.TestCase):
         renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
         return timeline, renderer.stage(0)
 
+    def test_group_layout_places_center_deeper_than_outer_cast_for_perspective(self):
+        body = ("character: ARUN, boy\ncharacter: BINA, girl\ncharacter: CHIRAG, boy\n"
+                "scene: park, ARUN, BINA, CHIRAG\nARUN: Let us explore together.")
+        plan = cartoon.parse(body)
+        width, height = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        pos = renderer.layout(0)
+        self.assertGreater(pos["ARUN"]["z"], pos["BINA"]["z"])
+        self.assertGreater(pos["CHIRAG"]["z"], pos["BINA"]["z"])
+        self.assertEqual(pos["BINA"]["z"], 0.0)
+
+    def test_staged_idle_character_keeps_layout_depth(self):
+        body = ("character: ARUN, boy\ncharacter: BINA, girl\ncharacter: CHIRAG, boy\nscene: park\n"
+                "stage: ARUN walk\nARUN: I will come over.\nBINA: Okay.\nCHIRAG: I am waiting.")
+        plan = cartoon.parse(body)
+        width, height = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        stage = renderer.stage(0)
+        pos = renderer.layout(0)
+        state = stage.state("CHIRAG", timeline["scenes"][0]["start"] + 0.2)
+        self.assertAlmostEqual(state["z"], pos["CHIRAG"]["z"])
+
     def test_walking_changes_position_and_swings_legs(self):
         timeline, stage = self.make_stage([("walk", "I am walking.")])
         start = timeline["segs"][0]["start"]

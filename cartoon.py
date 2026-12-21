@@ -1912,7 +1912,12 @@ class Renderer:
             for i, name in enumerate(cast):
                 c = self.plan["characters"][name]
                 x = spacing * (i + 1)
-                pos[name] = {"x": x, "h": int(c["h"] * H * k), "side": 1 if x <= W / 2 else -1}
+                # Stage a small group on a shallow arc: central figures stand a little
+                # closer to camera while edge figures recede towards the background.
+                # SceneStage applies perspective scale and horizon height to this z.
+                z = 0.18 * abs(2.0 * x / W - 1.0)
+                pos[name] = {"x": x, "z": z, "h": int(c["h"] * H * k),
+                             "side": 1 if x <= W / 2 else -1}
             self.layouts[si] = pos
         return self.layouts[si]
 
