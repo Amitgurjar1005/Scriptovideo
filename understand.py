@@ -230,9 +230,9 @@ def understand(text, kind="auto"):
         i0 = nonblank[0]
         first = raw_lines[i0].strip().lstrip("#").strip()
         nxt = raw_lines[i0 + 1].strip() if i0 + 1 < len(raw_lines) else ""
-        nxt_blank = not nxt or bool(re.match(
+        nxt_blank = i0 + 1 < len(raw_lines) and (not nxt or bool(re.match(
             r"^(story type|type|genre|category|duration|length|runtime|theme|moral|age group|target audience|"
-            r"(main )?characters?|cast|scene\s*\d*|setting|logline|synopsis|summary)\b", nxt, re.I))
+            r"(main )?characters?|cast|scene\s*\d*|setting|logline|synopsis|summary)\b", nxt, re.I)))
         if (len(first.split()) <= 14 and ":" not in first and not re.search(r"[\"“”]", first)
                 and not first.endswith((".", "?", "!")) and nxt_blank
                 and not re.match(r"^(INT|EXT)\b", first) and not first.isupper() or
@@ -358,6 +358,29 @@ def understand(text, kind="auto"):
             continue
         if sec and key in ("moral", "lesson", "message", "moral of the story") and rest:
             add_line(None, rest.strip(" \"“”"))
+            continue
+        # Compact character introductions belong in cast metadata, not a throwaway scene.
+        protected_intro = re.sub(r"\b(Mr|Mrs|Ms|Dr|Prof)\.", r"\1<PERIOD>", line, flags=re.I)
+        intro_parts = [part.replace("<PERIOD>", ".") for part in
+                       re.split(r"(?<=[.!?])\s+(?=[A-Zऀ-ॿ])", protected_intro)]
+        intros = []
+        for part in intro_parts:
+            cm = re.match(r"^([A-Zऀ-ॿ][\wऀ-ॿ .'-]{0,30}?)\s+(?:is|was)\s+(.+?)\s*[.!?।॥]*$", part)
+            if not cm:
+                intros = []
+                break
+            nm, desc = _clean_name(cm.group(1)), cm.group(2).strip()
+            role_desc = re.sub(r"\b(?:his|her|their)\b", "", desc, flags=re.I)
+            explicit_role = re.search(r"\b(?:boy|girl|man|woman|child|student|teacher|principal|mother|mom|"
+                                      r"father|dad|daughter|son|sister|brother|grandma|grandmother|grandpa|"
+                                      r"grandfather|aunt|uncle|doctor|officer|guard|shopkeeper|dog|cat)\b|"
+                                      r"\b\d{1,2}[- ]year[- ]old\b", role_desc, re.I)
+            if not _valid_name(nm) or not explicit_role or not _type_from_desc(role_desc, nm):
+                intros = []
+                break
+            intros.append((nm, role_desc.strip()))
+        if intros:
+            cast_desc.update(intros)
             continue
         # explicit cartoon headers
         m = HEADER.match(line)
@@ -636,6 +659,23 @@ def _mentions(text, pats):
     return sorted(out)
 
 
+def _is_male_character(name, ctypes):
+    kind = ctypes.get(name)
+    if kind in MALE_T:
+        return True
+    if kind in ("woman", "girl", "grandma", "cat"):
+        return False
+    first = name.lower().split()[0] if name.split() else ""
+    first = re.sub(r"\.$", "", first)
+    if first in ("mr", "mister", "sir"):
+        return True
+    if first in FEMALE_NAMES:
+        return False
+    if first in MALE_NAMES:
+        return True
+    return None
+
+
 def _stage_for(text, ctypes, pats, mem, indoor):
     """Actions in one narration sentence / stage direction -> [(WHO, act, target)]. mem keeps the last
     person mentioned (for he/she) and who is asleep."""
@@ -653,9 +693,29 @@ def _stage_for(text, ctypes, pats, mem, indoor):
             pm = re.search(r"\b(he|she|they)\b", clause[:vpos + 1], re.I)
             if pm:
                 want = {"he": True, "she": False}.get(pm.group(1).lower())
-                subj = next((nm for nm in mem["recent"] if want is None or (ctypes.get(nm) in MALE_T) == want), None)
+                subj = next((nm for nm in mem["recent"] if want is None or
+                             _is_male_character(nm, ctypes) == want), None)
             else:
                 subj = mem.get("subj")
+        if not men or (men and men[0][0] >= vpos):
+            relation = re.search(r"\b(his|her|their)\s+(mother|mom|father|dad|parent|sister|brother|"
+                                 r"grandma|grandmother|grandpa|grandfather|aunt|uncle|teacher)\b",
+                                 clause[:vpos + 1], re.I)
+            if relation:
+                pronoun, role = relation.group(1).lower(), relation.group(2).lower()
+                role_gender = False if role in ("mother", "mom", "sister", "grandma", "grandmother", "aunt") \
+                    else True if role in ("father", "dad", "brother", "grandpa", "grandfather", "uncle") \
+                    else None
+                possessor_gender = True if pronoun == "his" else False if pronoun == "her" else None
+                candidates = list(dict.fromkeys(mem["recent"] + list(ctypes)))
+                possessor = next((nm for nm in candidates if possessor_gender is not None and
+                                  _is_male_character(nm, ctypes) == possessor_gender), None)
+                if role_gender is None and possessor_gender is not None:
+                    role_gender = not possessor_gender
+                relative = next((nm for nm in candidates if nm != possessor and role_gender is not None and
+                                 _is_male_character(nm, ctypes) == role_gender), None)
+                if relative:
+                    subj = relative
         for _, nm in men:
             if nm in mem["recent"]:
                 mem["recent"].remove(nm)
@@ -665,6 +725,8 @@ def _stage_for(text, ctypes, pats, mem, indoor):
                 mem["subj"] = subj
             continue
         mem["subj"] = subj
+        if subj not in mem["recent"]:
+            mem["recent"].insert(0, subj)
 
         def obj(word):
             """him / her / a name -> NAME (not the subject)"""
@@ -673,7 +735,8 @@ def _stage_for(text, ctypes, pats, mem, indoor):
             w = word.lower()
             if w in ("him", "her"):
                 want = w == "him"
-                return next((nm for nm in mem["recent"] if nm != subj and (ctypes.get(nm) in MALE_T) == want), None)
+                return next((nm for nm in mem["recent"] if nm != subj and
+                             _is_male_character(nm, ctypes) == want), None)
             hit = [nm for _, nm in _mentions(word, pats) if nm != subj]
             return hit[0] if hit else None
         if V_ENTER.search(clause):

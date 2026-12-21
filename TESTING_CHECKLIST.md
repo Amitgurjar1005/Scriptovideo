@@ -14,16 +14,16 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 
 | ID | Test | Expected result | Status |
 | --- | --- | --- | --- |
-| S01 | Plain English story | Correct scenes and narration | [ ] Not run |
+| S01 | Plain English story | Correct scenes and narration | [x] Storyboard test verified classroom scene, narrator text, and extracted actions |
 | S02 | Multi-character dialogue | Correct speaker assignments | [x] Pydantic storyboard test preserved both RAVI and PRIYA speaker assignments |
-| S03 | Hindi story | Correct characters and scenes | [ ] Not run |
-| S04 | Hinglish story | Both languages interpreted | [ ] Not run |
-| S05 | Marathi story | Correct language identification | [ ] Not run |
-| S06 | Pronouns such as he, she and they | Correct character references | [ ] Not run |
-| S07 | Screenplay directions | Correct actions | [ ] Not run |
-| S08 | Poem and nursery rhyme | Correct verses and timing | [ ] Not run |
-| S09 | Characters changing locations | Correct scene transitions | [ ] Not run |
-| S10 | Ambiguous or incomplete script | Useful warnings and editable preview | [ ] Not run |
+| S03 | Hindi story | Correct characters and scenes | [x] Hindi test verified रवि, classroom, and pronoun-resolved go/read actions |
+| S04 | Hinglish story | Both languages interpreted | [~] Hindi marker detection and mixed text preservation pass; full mixed-language action understanding remains incomplete |
+| S05 | Marathi story | Correct language identification | [x] Marathi markers are detected while a Hindi control remains Hindi (`test_understanding.py`) |
+| S06 | Pronouns such as he, she and they | Correct character references | [x] He/she story actions resolved to Ravi/Priya in unit test |
+| S07 | Screenplay directions | Correct actions | [x] INT heading and wave direction preserved in structured action |
+| S08 | Poem and nursery rhyme | Correct verses and timing | [~] Two stanzas remained two scenes; audio timing was not rendered |
+| S09 | Characters changing locations | Correct scene transitions | [x] Park then classroom prose produced two scenes in order |
+| S10 | Ambiguous or incomplete script | Useful warnings and editable preview | [~] Warning verified; editable scene-level correction UI remains incomplete |
 
 **Metrics:** Character identification accuracy, speaker accuracy, scene detection accuracy and action recognition accuracy. Record expected and actual labels per script before calculating accuracy.
 
@@ -117,7 +117,7 @@ For each render, record total rendering time, peak RAM, CPU and GPU utilization 
 | F05 | Two videos submitted with identical names | Unique output files | [x] Unique output names verified with a mocked renderer in `test_app_jobs.py` |
 | F06 | Application restarts during rendering | Job marked interrupted or recoverable | [x] SQLite startup recovery verified with a persisted running-job fixture in `test_app_jobs.py` |
 | F07 | Invalid or empty script | Useful validation message | [x] Empty script POST returned HTTP 400 with `Script is empty` |
-| F08 | Not included in the pasted checklist | Definition needed | [ ] Not specified |
+| F08 | Corrupted uploaded image or audio | Safe rejection | [x] Invalid image bytes and failed FFprobe audio results are rejected; audio temp file cleanup is verified |
 
 ## Interface and compatibility — 6 cases
 
@@ -137,9 +137,10 @@ The pasted checklist ended before these six test definitions. Add the exact case
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -m unittest discover -s tests -v`: 9 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -m unittest discover -s tests -v`: 23 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
+- The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
 - `diagnostics.py` reported missing FFmpeg and FFprobe when `PATH` was masked; it found both normally. No video render benchmark has been run yet.
@@ -149,3 +150,18 @@ The pasted checklist ended before these six test definitions. Add the exact case
 | Date | OS | Python | FFmpeg | FFprobe | Dependencies | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-20 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | Lock install, unit suite and app HTTP smoke checks passed; render benchmarks pending |
+
+## Comparative baseline: S14 context story
+
+The standard S14 fixture is [S14_context.txt](./tests/fixtures/scripts/S14_context.txt). The baseline was run from the detached `main` worktree at commit `9909d8c`, and the improved result from `gpt-work`, using the same Python 3.14.4 environment and input. This is a parser/storyboard comparison; no video render was benchmarked.
+
+| Measure | Expected | `main` baseline | `gpt-work` after current changes |
+| --- | --- | --- | --- |
+| Character inventory | Ravi (boy), Priya (woman), Mr. Sharma (teacher) | Three names; Ravi boy, Priya woman, Mr. Sharma man | Three names with boy, woman and teacher types |
+| Scene sequence | Bedroom, classroom, bedroom | Four scenes, including an extra bedroom preamble scene | Three scenes in the expected order |
+| Mother entering | Priya enters | Assigned to Ravi | Assigned to Priya |
+| Mother walking to Ravi | Priya walks to Ravi | Assigned Ravi walking to Mr. Sharma | Assigned Priya walking to Ravi |
+| Teacher writing | Mr. Sharma writes on board | Assigned to Mr. Sharma | Assigned to Mr. Sharma |
+| Named dialogue | Priya and Ravi and Mr. Sharma retain their lines | Correct | Correct |
+
+This single script shows concrete parser improvements, but it is not enough to calculate the proposed category accuracy targets. Expand the annotated corpus before reporting percentages.

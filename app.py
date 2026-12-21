@@ -6,13 +6,17 @@ import json
 import os
 import queue
 import re
+import shutil
 import sqlite3
 import sys
+import subprocess
+import tempfile
 import threading
 import time
 import traceback
 import uuid
 import webbrowser
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -35,6 +39,17 @@ IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp")
 AUDIO_EXT = (".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac")
 
 
+@contextmanager
+def _job_connection():
+    """Use a transaction and always close the SQLite connection on exit."""
+    db = sqlite3.connect(JOB_DB)
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
 def safe_name(name):
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._") or "video"
     return name[:60]
@@ -46,6 +61,45 @@ def _uploaded(path):
         return None
     p = os.path.realpath(path)
     return p if p.startswith(os.path.realpath(UPLOAD_DIR) + os.sep) and os.path.isfile(p) else None
+
+
+def _validate_upload(raw, ext):
+    """Reject corrupt media before it can enter the user's upload library."""
+    if ext in IMAGE_EXT:
+        try:
+            from PIL import Image
+            with Image.open(io.BytesIO(raw)) as image:
+                image.verify()
+        except Exception as e:
+            raise ValueError("The uploaded picture is not a valid image.") from e
+        return
+    if ext in AUDIO_EXT:
+        ffprobe = shutil.which("ffprobe")
+        if not ffprobe:
+            raise RuntimeError("FFprobe is required to validate audio uploads.")
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        name = None
+        try:
+            with tempfile.NamedTemporaryFile(prefix="validate-", suffix=ext, dir=UPLOAD_DIR,
+                                             delete=False) as temp:
+                name = temp.name
+                temp.write(raw)
+            result = subprocess.run([ffprobe, "-v", "error", "-show_entries", "stream=codec_type",
+                                     "-of", "json", name], capture_output=True, text=True,
+                                    timeout=15, check=False)
+            if result.returncode or not any(stream.get("codec_type") == "audio"
+                                            for stream in json.loads(result.stdout).get("streams", [])):
+                raise ValueError("The uploaded sound file is corrupt or contains no audio track.")
+        except subprocess.TimeoutExpired as e:
+            raise ValueError("Audio validation timed out. Try a smaller sound file.") from e
+        except json.JSONDecodeError as e:
+            raise ValueError("FFprobe could not read the uploaded sound file.") from e
+        finally:
+            if name:
+                try:
+                    os.unlink(name)
+                except FileNotFoundError:
+                    pass
 
 
 def _bg(data):
@@ -60,7 +114,7 @@ def _cleanup_jobs():
         if job.get("state") in ("done", "error") and job.get("updated", job.get("started", 0)) < cutoff:
             JOBS.pop(job_id, None)
             CANCEL_EVENTS.pop(job_id, None)
-    with _job_db_lock, sqlite3.connect(JOB_DB) as db:
+    with _job_db_lock, _job_connection() as db:
         db.execute("DELETE FROM jobs WHERE state IN ('done', 'error') AND updated < ?", (cutoff,))
 
 
@@ -70,7 +124,7 @@ def _persist_job(job_id, data=None, kind=None):
         return
     with _job_db_lock:
         os.makedirs(os.path.dirname(JOB_DB), exist_ok=True)
-        with sqlite3.connect(JOB_DB) as db:
+        with _job_connection() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                         job_id TEXT PRIMARY KEY, payload TEXT NOT NULL, snapshot TEXT NOT NULL,
                         state TEXT NOT NULL, updated REAL NOT NULL, kind TEXT NOT NULL DEFAULT 'render')""")
@@ -86,7 +140,7 @@ def _persist_job(job_id, data=None, kind=None):
 def _initialize_job_store():
     global _worker_started
     os.makedirs(OUT_DIR, exist_ok=True)
-    with _job_db_lock, sqlite3.connect(JOB_DB) as db:
+    with _job_db_lock, _job_connection() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                     job_id TEXT PRIMARY KEY, payload TEXT NOT NULL, snapshot TEXT NOT NULL,
                     state TEXT NOT NULL, updated REAL NOT NULL, kind TEXT NOT NULL DEFAULT 'render')""")
@@ -154,7 +208,7 @@ def _enqueue(job_id, kind, data):
     except queue.Full:
         JOBS.pop(job_id, None)
         CANCEL_EVENTS.pop(job_id, None)
-        with _job_db_lock, sqlite3.connect(JOB_DB) as db:
+        with _job_db_lock, _job_connection() as db:
             db.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
         return False
     return True
@@ -384,6 +438,12 @@ class Handler(BaseHTTPRequestHandler):
             ext = os.path.splitext(orig)[1].lower()
             if ext not in IMAGE_EXT + AUDIO_EXT:
                 return self._json({"error": "only picture or music files"}, 400)
+            try:
+                _validate_upload(raw, ext)
+            except RuntimeError as e:
+                return self._json({"error": str(e)}, 503)
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
             path = os.path.join(UPLOAD_DIR, uuid.uuid4().hex[:8] + "_" + safe_name(orig))
             with open(path, "wb") as f:
                 f.write(raw)
@@ -452,7 +512,7 @@ class Handler(BaseHTTPRequestHandler):
             buf = io.BytesIO()
             img.save(buf, "PNG")
             import storyboard
-            structured = storyboard.to_dict(storyboard.from_plan(plan))
+            structured = storyboard.to_dict(storyboard.from_plan(plan, source_text=data.get("script") or ""))
             lang = plan.get("language") or "en-IN"
             self._json({"image": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(),
                         "understood": plan["understood"], "notes": plan["warnings"], "style": plan.get("style"),

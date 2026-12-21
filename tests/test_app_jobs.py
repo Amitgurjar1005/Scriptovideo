@@ -5,6 +5,7 @@ import sys
 import tempfile
 import threading
 import types
+from contextlib import closing
 import unittest
 from unittest.mock import patch
 
@@ -73,7 +74,7 @@ class RenderJobTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(app, "JOB_DB", os.path.join(folder, "jobs.sqlite3")), \
                 patch.dict(app.JOBS, {}, clear=True):
             snapshot = {"state": "running", "log": [], "started": 10, "updated": 10}
-            with sqlite3.connect(app.JOB_DB) as db:
+            with closing(sqlite3.connect(app.JOB_DB)) as db, db:
                 db.execute("""CREATE TABLE jobs (
                           job_id TEXT PRIMARY KEY, payload TEXT NOT NULL, snapshot TEXT NOT NULL,
                           state TEXT NOT NULL, updated REAL NOT NULL,
@@ -83,6 +84,19 @@ class RenderJobTests(unittest.TestCase):
             app._initialize_job_store()
             self.assertEqual(app.JOBS["interrupted"]["state"], "error")
             self.assertIn("restarted", app.JOBS["interrupted"]["error"])
+
+    def test_corrupt_image_upload_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "not a valid image"):
+            app._validate_upload(b"not an image", ".png")
+
+    def test_corrupt_audio_upload_is_rejected_and_temp_file_removed(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(app, "UPLOAD_DIR", folder), \
+                patch.object(app.shutil, "which", return_value="/usr/bin/ffprobe"), \
+                patch.object(app.subprocess, "run", return_value=types.SimpleNamespace(
+                    returncode=1, stdout="{}")):
+            with self.assertRaisesRegex(ValueError, "corrupt or contains no audio"):
+                app._validate_upload(b"not audio", ".wav")
+            self.assertEqual(os.listdir(folder), [])
 
 
 if __name__ == "__main__":

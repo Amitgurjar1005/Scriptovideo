@@ -29,10 +29,20 @@ NAMES = {"en": "English", "hi": "Hindi", "mr": "Marathi", "bn": "Bengali", "gu":
          "te": "Telugu", "kn": "Kannada", "ml": "Malayalam", "pa": "Punjabi", "ur": "Urdu"}
 LETTER = re.compile(r"[A-Za-z%s]" % "".join(sorted(set(SCRIPTS.values()))))
 NON_LATIN = re.compile(r"[%s]" % "".join(sorted(set(SCRIPTS.values()))))
+MARATHI_MARKERS = re.compile(
+    r"(?<![\u0900-\u097F])(?:आहे|आहेत|आहात|नाही|नाहीत|म्हणाला|म्हणाली|म्हणतात|कुठे|इथे|तिथे|"
+    r"आम्ही|तुम्ही|माझं|माझी|माझे|शाळेत|घरात|करतो|करते|जातो|जाते|येतो|येते|घरी)(?![\u0900-\u097F])")
+HINDI_MARKERS = re.compile(
+    r"(?<![\u0900-\u097F])(?:और|है|हैं|था|थी|थे|मैं|तुम|आप|वह|यह|क्या|नहीं|हाँ|गया|गई|आया|आई|"
+    r"लिया|किया|घर|बच्चा|किताब)(?![\u0900-\u097F])")
 
 
 def detect_lang(text):
-    """en, hi, bn, gu, ta, te, kn, ml, pa or ur - from the letters used (Devanagari counts as Hindi)."""
+    """Detect supported language from script, with common Marathi markers for Devanagari text."""
+    if MARATHI_MARKERS.search(text):
+        return "mr"
+    if HINDI_MARKERS.search(text):
+        return "hi"
     letters = LETTER.findall(text)
     if not letters:
         return "en"

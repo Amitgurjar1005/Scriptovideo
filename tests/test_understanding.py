@@ -1,0 +1,50 @@
+import unittest
+from pathlib import Path
+
+import cartoon
+import translate
+import understand
+import storyboard
+
+
+class LanguageDetectionTests(unittest.TestCase):
+    def test_hindi_remains_hindi(self):
+        self.assertEqual(translate.detect_lang("रवि स्कूल जाता है और वह खुश है।"), "hi")
+
+    def test_marathi_markers_are_detected(self):
+        self.assertEqual(translate.detect_lang("मी शाळेत जाते. माझं नाव मीरा आहे."), "mr")
+
+    def test_hinglish_uses_hindi_markers_even_when_english_dominates(self):
+        text = "Ravi goes to school और then he comes home."
+        self.assertEqual(translate.detect_lang(text), "hi")
+        understood, _ = understand.understand(text)
+        self.assertIn("NARRATOR:", understood)
+        self.assertIn("school और then", understood)
+
+    def test_single_unpunctuated_story_line_is_not_mistaken_for_a_title(self):
+        understood, _ = understand.understand("Ravi school गया और अपनी book लेकर आया")
+        self.assertNotIn("title:", understood.lower())
+        self.assertIn("NARRATOR:", understood)
+
+
+class ContextUnderstandingTests(unittest.TestCase):
+    def test_ravi_school_story_has_three_characters_scenes_and_core_actions(self):
+        source_path = Path(__file__).parent / "fixtures" / "scripts" / "S14_context.txt"
+        source = source_path.read_text(encoding="utf-8")
+        understood, notes = understand.understand(source)
+        plan = cartoon.parse(understood)
+        plan["warnings"] = notes + plan["warnings"]
+        result = storyboard.from_plan(plan, source_text=source)
+
+        self.assertEqual({character.name: character.kind for character in result.characters},
+                         {"RAVI": "boy", "PRIYA": "woman", "MR. SHARMA": "teacher"})
+        self.assertEqual([scene.location for scene in result.scenes], ["bedroom", "classroom", "bedroom"])
+        actions = [(action.actor, action.action, action.target)
+                   for scene in result.scenes for action in scene.actions]
+        self.assertIn(("PRIYA", "enter", "door"), actions)
+        self.assertIn(("PRIYA", "walkto", "RAVI"), actions)
+        self.assertIn(("MR. SHARMA", "write", "board"), actions)
+
+
+if __name__ == "__main__":
+    unittest.main()
