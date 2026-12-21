@@ -121,16 +121,16 @@ For each render, record total rendering time, peak RAM, CPU and GPU utilization 
 
 ## Interface and compatibility — 6 cases
 
-The pasted checklist ended before these six test definitions. Add the exact cases and expected results before running or marking this category complete.
+The attachment supplied the category count but no six individual interface cases. These proposed cases reflect the current UI and Phase 2 compatibility requirements.
 
 | ID | Test | Expected result | Status |
 | --- | --- | --- | --- |
-| I01 | Definition pending | Pending | [ ] Not specified |
-| I02 | Definition pending | Pending | [ ] Not specified |
-| I03 | Definition pending | Pending | [ ] Not specified |
-| I04 | Definition pending | Pending | [ ] Not specified |
-| I05 | Definition pending | Pending | [ ] Not specified |
-| I06 | Definition pending | Pending | [ ] Not specified |
+| I01 | Preview a storyboard with warnings | Preview displays the first frame, cast and useful notes | [x] Browser preview displayed the frame, cast and understood script |
+| I02 | Edit the understood script | Edit action copies the interpreted script into the editable input | [x] Browser action copied the interpreted script back to the input |
+| I03 | Change character type or voice, then preview again | User selections remain selected | [x] Browser kept Ravi's `boy` type and `en-IN-Prabhat` voice after preview |
+| I04 | Monitor and cancel a render from the UI | Progress updates and cancellation finishes without a partial library item | [~] Backend cancellation covered by unit tests; browser flow not checked |
+| I05 | Upload valid and corrupted media | Valid media is accepted; corrupted media shows a useful rejection | [~] Corrupt media rejection is unit tested; browser upload flow not checked |
+| I06 | Install and start on Windows and Linux | Both platforms install dependencies, find FFmpeg and render a smoke video | [~] Linux installer/diagnostics pass; Windows and render smoke tests remain |
 
 ## Evidence recorded so far
 
@@ -141,6 +141,7 @@ The pasted checklist ended before these six test definitions. Add the exact case
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
+- Browser checks verified storyboard preview, Edit this version, and retained cast type/voice selections after a second preview.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
 - `diagnostics.py` reported missing FFmpeg and FFprobe when `PATH` was masked; it found both normally. No video render benchmark has been run yet.
