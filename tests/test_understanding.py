@@ -20,6 +20,11 @@ class LanguageDetectionTests(unittest.TestCase):
         understood, _ = understand.understand(text)
         self.assertIn("NARRATOR:", understood)
         self.assertIn("school और then", understood)
+        plan = cartoon.parse(understood)
+        model = storyboard.from_plan(plan, source_text=text)
+        actions = [(action.actor, action.action) for scene in model.scenes for action in scene.actions]
+        self.assertIn(("RAVI", "go"), actions)
+        self.assertIn(("RAVI", "come"), actions)
 
     def test_single_unpunctuated_story_line_is_not_mistaken_for_a_title(self):
         understood, _ = understand.understand("Ravi school गया और अपनी book लेकर आया")
@@ -44,6 +49,18 @@ class ContextUnderstandingTests(unittest.TestCase):
         self.assertIn(("PRIYA", "enter", "door"), actions)
         self.assertIn(("PRIYA", "walkto", "RAVI"), actions)
         self.assertIn(("MR. SHARMA", "write", "board"), actions)
+
+    def test_marathi_story_has_location_changes_and_pronoun_actions(self):
+        source = "मीरा शाळेत जाते. ती घरी येते."
+        self.assertEqual(translate.detect_lang(source), "mr")
+        understood, notes = understand.understand(source)
+        plan = cartoon.parse(understood)
+        plan["warnings"] = notes
+        model = storyboard.from_plan(plan, source_text=source)
+        self.assertEqual([scene.location for scene in model.scenes], ["classroom", "home"])
+        actions = [(action.actor, action.action) for scene in model.scenes for action in scene.actions]
+        self.assertIn(("मीरा", "go"), actions)
+        self.assertIn(("मीरा", "come"), actions)
 
 
 if __name__ == "__main__":

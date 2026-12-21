@@ -17,8 +17,8 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | S01 | Plain English story | Correct scenes and narration | [x] Storyboard test verified classroom scene, narrator text, and extracted actions |
 | S02 | Multi-character dialogue | Correct speaker assignments | [x] Pydantic storyboard test preserved both RAVI and PRIYA speaker assignments |
 | S03 | Hindi story | Correct characters and scenes | [x] Hindi test verified रवि, classroom, and pronoun-resolved go/read actions |
-| S04 | Hinglish story | Both languages interpreted | [~] Hindi marker detection and mixed text preservation pass; full mixed-language action understanding remains incomplete |
-| S05 | Marathi story | Correct language identification | [x] Marathi markers are detected while a Hindi control remains Hindi (`test_understanding.py`) |
+| S04 | Hinglish story | Both languages interpreted | [x] Hindi marker detection, mixed text preservation and actor-bound go/come actions pass |
+| S05 | Marathi story | Correct language identification | [x] Marathi markers remain distinct from Hindi; classroom/home scenes and pronoun actions pass |
 | S06 | Pronouns such as he, she and they | Correct character references | [x] He/she story actions resolved to Ravi/Priya in unit test |
 | S07 | Screenplay directions | Correct actions | [x] INT heading and wave direction preserved in structured action |
 | S08 | Poem and nursery rhyme | Correct verses and timing | [~] Two stanzas remained two scenes; audio timing was not rendered |
@@ -137,7 +137,7 @@ The pasted checklist ended before these six test definitions. Add the exact case
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -m unittest discover -s tests -v`: 23 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -m unittest discover -s tests -v`: 24 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.

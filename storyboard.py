@@ -69,12 +69,15 @@ _VERBS = {
     "meet": "meet", "meets": "meet", "met": "meet", "meeting": "meet",
     "talk": "talk", "talks": "talk", "talked": "talk", "talking": "talk",
     "जाता": "go", "जाती": "go", "जाते": "go", "गया": "go", "गई": "go",
+    "आया": "come", "आई": "come", "आए": "come",
     "चलता": "walk", "चलती": "walk", "चला": "walk", "चली": "walk",
     "लिखता": "write", "लिखती": "write", "लिखा": "write", "लिखी": "write",
     "पढ़ता": "read", "पढ़ती": "read", "पढ़ा": "read", "पढ़ी": "read",
     "बैठता": "sit", "बैठती": "sit", "सोता": "sleep", "सोती": "sleep",
     "उठता": "wake", "उठती": "wake", "आता": "come", "आती": "come",
     "लेता": "take", "लेती": "take", "देता": "give", "देती": "give",
+    "जातो": "go", "येते": "come", "येतो": "come", "लिहितो": "write", "लिहिते": "write",
+    "वाचतो": "read", "वाचते": "read", "बसतो": "sit", "बसते": "sit", "चालतो": "walk", "चालते": "walk",
 }
 _ENGLISH_VERBS = [word for word in _VERBS if word.isascii()]
 _HINDI_VERBS = [word for word in _VERBS if not word.isascii()]
@@ -82,7 +85,8 @@ _VERB_RE = re.compile(r"\b(" + "|".join(sorted(_ENGLISH_VERBS, key=len, reverse=
                       r"(?<![\u0900-\u097F])(" + "|".join(sorted(_HINDI_VERBS, key=len, reverse=True)) +
                       r")(?![\u0900-\u097F])", re.I)
 _HINDI_NAMES = {"रवि": "boy", "राज": "man", "राहुल": "boy", "अमित": "man", "अर्जुन": "boy",
-                "सीमा": "woman", "प्रिया": "woman", "रीना": "woman", "मीना": "woman", "नेहा": "woman"}
+                "सीमा": "woman", "प्रिया": "woman", "रीना": "woman", "मीना": "woman", "नेहा": "woman",
+                "मीरा": "woman", "अमोल": "man"}
 _NUMBER_WORDS = {"zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
                  "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"}
 
@@ -127,11 +131,13 @@ def _narrative_storyboard(plan, source_text):
             if kind in ("man", "boy", "grandpa"): male_seen = name
             if kind in ("woman", "girl", "grandma"): female_seen = name
 
-        pronoun = re.match(r"\s*(he|him|his|she|her|they|them|their|वह|वे|उसने|उसका|उसकी)\b", sentence, re.I)
+        pronoun = re.match(r"\s*(he|him|his|she|her|they|them|their)\b", sentence, re.I) or \
+            re.match(r"\s*(वह|वे|उसने|उसका|उसकी|तो|ती|ते|त्याने|तिने|त्याचा|तिची)(?![\u0900-\u097F])", sentence)
         pronoun_actor = None
         if pronoun:
-            pronoun_actor = male_seen if pronoun.group(1).lower() in ("he", "him", "his") else \
-                female_seen if pronoun.group(1).lower() in ("she", "her") else last_seen
+            p = pronoun.group(1).lower()
+            pronoun_actor = male_seen if p in ("he", "him", "his", "तो", "त्याने", "त्याचा") else \
+                female_seen if p in ("she", "her", "ती", "तिने", "तिची") else last_seen
 
         from understand import _scene_for
         location = _scene_for(sentence) or current_location or default_location
