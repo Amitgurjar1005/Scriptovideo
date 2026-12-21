@@ -21,9 +21,9 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | S05 | Marathi story | Correct language identification | [x] Marathi markers remain distinct from Hindi; classroom/home scenes and pronoun actions pass |
 | S06 | Pronouns such as he, she and they | Correct character references | [x] He/she story actions resolved to Ravi/Priya in unit test |
 | S07 | Screenplay directions | Correct actions | [x] INT heading and wave direction preserved in structured action |
-| S08 | Poem and nursery rhyme | Correct verses and timing | [~] Two stanzas remained two scenes; audio timing was not rendered |
+| S08 | Poem and nursery rhyme | Correct verses and timing | [~] Two stanzas and nonzero fake-audio timeline verified; real TTS subtitle timing remains |
 | S09 | Characters changing locations | Correct scene transitions | [x] Park then classroom prose produced two scenes in order |
-| S10 | Ambiguous or incomplete script | Useful warnings and editable preview | [~] Warning verified; editable scene-level correction UI remains incomplete |
+| S10 | Ambiguous or incomplete script | Useful warnings and editable preview | [x] Browser showed the narrator warning and Edit this version copied the interpretation into the script editor |
 
 **Metrics:** Character identification accuracy, speaker accuracy, scene detection accuracy and action recognition accuracy. Record expected and actual labels per script before calculating accuracy.
 
@@ -142,6 +142,7 @@ The attachment supplied the category count but no six individual interface cases
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
 - Browser checks verified storyboard preview, Edit this version, and retained cast type/voice selections after a second preview.
+- Browser check for an ambiguous story displayed the no-speaker warning and copied the understood version back into the editable script field.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
 - `diagnostics.py` reported missing FFmpeg and FFprobe when `PATH` was masked; it found both normally. No video render benchmark has been run yet.

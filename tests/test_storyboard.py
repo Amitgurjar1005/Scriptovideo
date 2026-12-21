@@ -89,8 +89,12 @@ class StoryboardModelTests(unittest.TestCase):
         plan = cartoon.parse(understood)
         plan["warnings"] = notes
         result = storyboard.from_plan(plan, source_text=source)
+        W, H = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, W, H, fake_audio=True, progress=lambda *_: None)
         self.assertEqual(result.style, "poem")
         self.assertEqual(len(result.scenes), 2)
+        self.assertGreater(timeline["total"], 0)
+        self.assertEqual(len(timeline["scenes"]), 2)
 
     def test_ambiguous_story_returns_warning(self):
         _, notes = understand.understand("Something happened somewhere.")
