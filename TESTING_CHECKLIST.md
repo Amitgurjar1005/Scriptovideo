@@ -195,6 +195,7 @@ The attachment supplied the category count but no six individual interface cases
 - Phase 8 inline JavaScript passed `node --check` after the job-resume changes.
 - Phase 9 Linux smoke render completed a real 5.5-second 720p MP4 with live `edge-tts`, built-in drawing, FFmpeg and SRT output in 4.42 seconds; FFprobe reported 1280×720 video, audio/video duration difference about 16 ms, and 205,526-byte output. One smoke run does not satisfy the repeated performance benchmark plan.
 - Phase 9 release checks: `pip check`, Python compileall, `bash -n install.sh run.sh`, and dependency diagnostics passed. HTTP smoke returned 200 for `/`, `/videos`, and `/cartoon/preview`.
+- Phase 9 playback check: the library Play button now starts the selected MP4; browser verification showed playback advancing with `muted=false` and volume 1. FFprobe found a 44.1 kHz AAC track; decoded audio measured mean volume -18.3 dBFS and peak -2.3 dBFS.
 - Reviewed 720p frames for chair sitting, sleeping, waking, book holding, character approach and entry/exit; the A07 front-facing orientation limitation remains recorded.
 
 ## Test environment record

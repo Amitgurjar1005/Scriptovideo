@@ -793,7 +793,7 @@ function drawList(){
 $('search').oninput = drawList;
 async function post(url, body){ const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json(); }
 async function libAction(a, f){
-  if(a==='play') return show(f);
+  if(a==='play') return show(f, true, true);
   if(a==='load'){ const m = await (await fetch('/meta/'+encodeURIComponent(f))).json(); if(m.error) return alert(m.error);
     if(m.mode==='cartoon'){ document.querySelector('.tab[data-tab=cartoon]').click(); $('cscript').value=m.script; $('cname').value=m.name||'my-cartoon';
       ['language:clang','size:csize','background:cbg','animation:canim','kind:ckind'].forEach(p=>{const [k,id]=p.split(':'); if(m[k]) $(id).value=m[k];}); }
@@ -804,12 +804,17 @@ async function libAction(a, f){
   if(a==='delete'){ if(!confirm('Delete '+f+' (and its subtitles)? This cannot be undone.')) return;
     const d = await post('/library/delete',{file:f}); if(d.error) alert(d.error); $('result').innerHTML=''; return refreshList(); }
 }
-function show(f, hasSrt=true){
+function show(f, hasSrt=true, autoplay=false){
   const srt = f.replace(/\.mp4$/,'.srt');
   $('result').innerHTML = `<video controls src="/video/${encodeURIComponent(f)}"></video>
     <div class="actions"><a href="/video/${encodeURIComponent(f)}?dl=1"><button>Download MP4</button></a>
     ${hasSrt ? `<a href="/srt/${encodeURIComponent(srt)}"><button>Subtitles .srt</button></a>` : ''}
     <span class="hint">Saved in output/${esc(f)}</span></div>`;
+  if(autoplay){
+    const video=$('result').querySelector('video');
+    const started=video.play();
+    if(started && started.catch) started.catch(()=>{ $('stagetxt').textContent='Use the video controls to start playback.'; });
+  }
 }
 
 $('img').onclick = () => $('file').click();
