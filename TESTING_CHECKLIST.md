@@ -32,12 +32,12 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | ID | Test | Expected result | Status |
 | --- | --- | --- | --- |
 | C01 | Same character across 10 scenes | Consistent appearance | [~] Same profile values checked across 10 parsed scenes; rendered-frame review remains |
-| C02 | Multiple boys with different names | Visually distinguishable characters | [~] Distinct generated appearance profiles checked; rendered-frame review remains |
-| C03 | Child and adult together | Appropriate height and proportions | [~] Character model heights checked; visual output review remains |
+| C02 | Multiple boys with different names | Visually distinguishable characters | [x] 720p preview frame shows three boys with distinct outfits and hair |
+| C03 | Child and adult together | Appropriate height and proportions | [x] 720p preview frame shows child and adult character scales differentiated |
 | C04 | Character changing clothes | Changes only when specified | [ ] Not run |
 | C05 | Character disappearing and returning | Original appearance restored | [~] Shared profile identity checked across repeated scenes; rendered re-entry not reviewed |
 | C06 | Character with glasses or accessories | Accessories remain consistent | [~] Glasses and hat fields survive profile creation; rendered output not reviewed |
-| C07 | Seven characters in one scene | No unintended overlap or missing speakers | [~] All seven receive distinct layout positions; rendered overlap review remains |
+| C07 | Seven characters in one scene | No unintended overlap or missing speakers | [x] 720p preview frame shows all seven visible with separate positions |
 | C08 | Manual character customization | User selections persist | [x] Type and voice overrides persist through a second browser preview and are applied in the render plan |
 
 **Metric:** Count unintended appearance changes per video. Target: zero.
@@ -182,6 +182,7 @@ The attachment supplied the category count but no six individual interface cases
 - Character profile unit tests cover 10-scene identity, distinct boys, child/adult model heights, accessories, and type/voice overrides; visual consistency still needs rendered-frame review.
 - Animation staging unit tests verify walking movement/leg cycles, faster running, chair alignment and sleep/wake state; rendered motion and visual quality still need review.
 - Additional staging checks cover held-book state, character-to-character approach, hidden exit state and distinct layout positions for seven cast members.
+- A 720p built-in-drawing preview with seven characters showed distinct child/adult scale, three visually distinct boys, and all seven characters visible without overlap.
 - Browser check for an ambiguous story displayed the no-speaker warning and copied the understood version back into the editable script field.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
