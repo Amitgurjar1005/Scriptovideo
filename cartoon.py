@@ -336,9 +336,20 @@ def _draw_held(d, P, ell, u, item, hand, side, accent, outline):
             d.arc(box(hx + 1.8, hy - 5, hx + 4.6, hy - 1.5), 270, 90, fill=outline, width=w1)
             d.ellipse(box(hx - 2.2, hy - 7, hx + 2.2, hy - 5.6), fill=(120, 70, 40))
     elif item in ("book", "letter"):
-        col = accent if item == "book" else (250, 250, 240)
-        d.rectangle(box(hx - 4.5, hy - 6, hx + 4.5, hy + 0.5), fill=col, outline=outline, width=w1)
-        d.line([P(hx, hy - 6), P(hx, hy + 0.5)], fill=outline, width=w1)
+        if item == "book":
+            # A visible cover and inset pages make this read as a book at preview
+            # size, while keeping the whole prop anchored to the character's hand.
+            left, top, right, bottom = hx - 5.2, hy - 8.5, hx + 5.2, hy + 0.5
+            d.rounded_rectangle(box(left, top, right, bottom), radius=max(1, u), fill=accent,
+                                outline=outline, width=w1)
+            d.rectangle(box(hx - 3.8, top + 1.4, right - 1.2, bottom - 1.3), fill=(250, 247, 226),
+                        outline=outline, width=w1)
+            d.line([P(hx - 4.3, top + 0.5), P(hx - 4.3, bottom - 0.5)], fill=outline, width=w1)
+            for row in (top + 3.2, top + 4.6, top + 6.0):
+                d.line([P(hx - 2.9, row), P(right - 2.1, row)], fill=(110, 125, 150), width=w1)
+        else:
+            d.rectangle(box(hx - 4.5, hy - 6, hx + 4.5, hy + 0.5), fill=(250, 250, 240),
+                        outline=outline, width=w1)
     elif item == "phone":
         d.rounded_rectangle(box(hx - 1.8, hy - 6, hx + 1.8, hy + 0.5), radius=0.8 * u * 2, fill=(40, 40, 50),
                             outline=outline, width=w1)

@@ -51,7 +51,7 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | A03 | Sitting | Correct alignment with chair | [~] Seat position matches chair model; rendered alignment review pending |
 | A04 | Sleeping | Correct bed position and blanket coverage | [~] Sleeping state and bed prop are checked; rendered blanket review pending |
 | A05 | Waking up | Natural transition from sleeping | [~] Wake state exits sleep; rendered transition review pending |
-| A06 | Holding a book | Book remains attached to the hand | [~] Staging state retains the book; rendered hand attachment review remains |
+| A06 | Holding a book | Book remains attached to the hand | [x] Staging state retains the book and a reviewed 720p frame shows a colored cover and pages held against the hand |
 | A07 | Two characters interacting | Correct proximity and orientation | [~] Walk-to target position is checked; rendered interaction review remains |
 | A08 | Speaking | Mouth movement synchronized with audio | [ ] Not run |
 | A09 | Facial expressions | Emotion matches context | [ ] Not run |
