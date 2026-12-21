@@ -119,6 +119,43 @@ For each render, record total rendering time, peak RAM, CPU and GPU utilization 
 | F07 | Invalid or empty script | Useful validation message | [x] Empty script POST returned HTTP 400 with `Script is empty` |
 | F08 | Corrupted uploaded image or audio | Safe rejection | [x] Invalid image bytes and failed FFprobe audio results are rejected; audio temp file cleanup is verified |
 
+### Expanded reliability suite
+
+These 15 additional scenarios come from the attached benchmark plan and do not change the 64-case core count.
+
+| ID | Scenario | Expected behavior | Status |
+| --- | --- | --- | --- |
+| R01 | Submit two videos with the same name simultaneously | Both get unique filenames | [~] Unique names tested sequentially with a mocked renderer |
+| R02 | Submit five rendering jobs | Queue handles load without crashing | [~] Queue is bounded; real five-job endpoint test pending |
+| R03 | Cancel an active render | Resources release safely | [~] Cancellation path unit tested; live FFmpeg cancel pending |
+| R04 | Restart during rendering | Job is recovered or marked interrupted | [x] Persisted running job becomes an interrupted error |
+| R05 | Disconnect internet during TTS | Clear error or supported fallback | [ ] Not run |
+| R06 | AI background service unavailable | Built-in background is used | [ ] Not run |
+| R07 | FFmpeg failure | Error reported and partial output removed | [~] Failed renderer boundary tested; live FFmpeg failure pending |
+| R08 | Empty script | Proper validation message | [x] HTTP 400 with `Script is empty` |
+| R09 | Invalid image upload | File is rejected safely | [x] Corrupt image and audio checks reject input |
+| R10 | Translation quota exceeded | Clear recovery behavior | [ ] Not run |
+| R11 | Insufficient disk space | Controlled failure | [ ] Not run |
+| R12 | Generate/delete repeated videos | No uncontrolled resource accumulation | [ ] Not run |
+| R13 | Two jobs write translation cache | Cache remains valid | [x] 32 concurrent cache saves leave valid JSON |
+| R14 | Reload browser during rendering | Job progress remains accessible | [~] SQLite status API persists jobs; reload browser flow pending |
+| R15 | Request nonexistent subtitle | Appropriate response | [ ] Not run |
+
+**Target:** All 15 pass before Phase 9 release readiness.
+
+### Additional performance scenarios
+
+| ID | Resolution | Duration/scenario | Status |
+| --- | --- | --- | --- |
+| P01 | 720p | 30 seconds | [ ] Not run |
+| P02 | 1080p | 60 seconds | [ ] Not run |
+| P03 | 720p | 5 minutes | [ ] Not run |
+| P04 | 1080p | 10 minutes | [ ] Not run |
+| P05 | Vertical 1080p | 60 seconds | [ ] Not run |
+| P06 | 720p | Repeat render with cached assets | [ ] Not run |
+
+Run each three times, report medians, and separate cold from warm cache. Proposed targets from the plan: cold render time down 20–30%, repeated render time down 40–60%, peak RAM down 20–30%, and no visual quality regression.
+
 ## Interface and compatibility — 6 cases
 
 The attachment supplied the category count but no six individual interface cases. These proposed cases reflect the current UI and Phase 2 compatibility requirements.
