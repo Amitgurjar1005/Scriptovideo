@@ -140,7 +140,7 @@ These 15 additional scenarios come from the attached benchmark plan and do not c
 | R11 | Insufficient disk space | Controlled failure | [ ] Not run |
 | R12 | Generate/delete repeated videos | No uncontrolled resource accumulation | [ ] Not run |
 | R13 | Two jobs write translation cache | Cache remains valid | [x] 32 concurrent cache saves leave valid JSON |
-| R14 | Reload browser during rendering | Job progress remains accessible | [~] SQLite status API persists jobs; reload browser flow pending |
+| R14 | Reload browser during rendering | Job progress remains accessible | [x] Browser reload restored stage/progress and the Cancel control from the saved job ID using an isolated running-job fixture |
 | R15 | Request nonexistent subtitle | Appropriate response | [ ] Not run |
 
 **Target:** All 15 pass before Phase 9 release readiness.
@@ -167,7 +167,7 @@ The attachment supplied the category count but no six individual interface cases
 | I01 | Preview a storyboard with warnings | Preview displays the first frame, cast and useful notes | [x] Browser preview displayed the frame, cast and understood script |
 | I02 | Edit the understood script | Edit action copies the interpreted script into the editable input | [x] Browser action copied the interpreted script back to the input |
 | I03 | Change character type or voice, then preview again | User selections remain selected | [x] Browser kept Ravi's `boy` type and `en-IN-Prabhat` voice after preview |
-| I04 | Monitor and cancel a render from the UI | Progress updates and cancellation finishes without a partial library item | [~] Backend cancellation covered by unit tests; browser flow not checked |
+| I04 | Monitor and cancel a render from the UI | Progress updates and cancellation finishes without a partial library item | [~] Browser reload restored progress and Cancel was visible; clicking cancel through a live render still needs end-to-end verification |
 | I05 | Upload valid and corrupted media | Valid media is accepted; corrupted media shows a useful rejection | [~] Corrupt media rejection is unit tested; browser upload flow not checked |
 | I06 | Install and start on Windows and Linux | Both platforms install dependencies, find FFmpeg and render a smoke video | [~] Linux installer/diagnostics pass; Windows and render smoke tests remain |
 
@@ -176,7 +176,7 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work; 50 after Phase 6 backgrounds; 53 after Phase 7 lookup optimization. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work; 50 after Phase 6 backgrounds; 53 after Phase 7 optimization and Phase 8 UI changes. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
@@ -191,6 +191,8 @@ The attachment supplied the category count but no six individual interface cases
 - `diagnostics.py` reported missing FFmpeg and FFprobe when `PATH` was masked; it found both normally. No video render benchmark has been run yet.
 - Phase 5 tests cover concurrent and corrupt TTS cache recovery, male/female voice assignment, distinct pitch settings for reused voices, subtitle timing, offline TTS errors, and translation preservation of cast/stage metadata and Hindi speaker gender.
 - Phase 6 tests cover atomic AI background cache writes, corrupt cache recovery, built-in fallback when AI is unavailable, and landscape/vertical built-in output sizes.
+- Phase 8 browser check reloaded the page with a saved render ID and restored the in-progress stage, progress and Cancel control from `/status/` using an isolated test server.
+- Phase 8 inline JavaScript passed `node --check` after the job-resume changes.
 - Reviewed 720p frames for chair sitting, sleeping, waking, book holding, character approach and entry/exit; the A07 front-facing orientation limitation remains recorded.
 
 ## Test environment record

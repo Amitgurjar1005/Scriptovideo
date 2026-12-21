@@ -826,6 +826,16 @@ $('file').onchange = async () => {
 function fmtEta(s){ if(s==null) return ''; if(s<60) return 'about '+Math.max(1,s)+' s left'; return 'about '+Math.round(s/60)+' min left'; }
 function setProgress(pct, stage, eta){ $('barfill').style.width = (pct||0)+'%'; $('stagetxt').textContent = stage||''; $('eta').textContent = fmtEta(eta); }
 let activeJobId = null;
+let activePoll = null;
+const ACTIVE_JOB_KEY = 's2v.activeJob';
+function rememberJob(id, buttonId){
+  activeJobId=id;
+  try { localStorage.setItem(ACTIVE_JOB_KEY, JSON.stringify({id, buttonId})); } catch(e) {}
+}
+function forgetJob(){
+  activeJobId=null;
+  try { localStorage.removeItem(ACTIVE_JOB_KEY); } catch(e) {}
+}
 $('canceljob').onclick = async () => {
   if(!activeJobId) return;
   $('canceljob').disabled = true; $('stagetxt').textContent = 'Cancelling…';
@@ -833,29 +843,43 @@ $('canceljob').onclick = async () => {
     const d=await r.json(); if(d.error){ $('stagetxt').textContent=d.error; $('canceljob').disabled=false; }
   } catch(e) { $('stagetxt').textContent='Could not request cancellation: '+e; $('canceljob').disabled=false; }
 };
+function watchJob(jobId, btn){
+  if(activePoll) clearInterval(activePoll);
+  rememberJob(jobId, btn.id);
+  btn.disabled=true; $('canceljob').hidden=false; $('canceljob').disabled=false;
+  setProgress(1,'Restoring render status');
+  let failures = 0;
+  const stop = () => { if(activePoll) clearInterval(activePoll); activePoll=null; };
+  const poll = async () => {
+      try {
+      const response = await fetch('/status/'+jobId);
+      if(response.status===404){
+        stop(); forgetJob(); $('canceljob').hidden=true; btn.disabled=false;
+        setProgress(0,'Render status is no longer available');
+        $('log').textContent='This job is no longer in the render history.';
+        return;
+      }
+      if(!response.ok) throw new Error('Job status is unavailable.');
+      const s = await response.json(); failures = 0;
+      $('log').textContent = (s.log||[]).join('\n') || (s.state==='queued' ? 'Waiting in queue...' : 'Working...'); $('log').scrollTop = 1e9;
+      setProgress(s.pct, s.stage, s.eta);
+      if(s.state==='done'){ stop(); forgetJob(); $('canceljob').hidden=true; btn.disabled=false; setProgress(100,'Done - '+s.file); show(s.file,s.srt); refreshList(); }
+      if(s.state==='error'){ stop(); forgetJob(); btn.disabled=false; setProgress(0,'Error');
+        $('canceljob').hidden=true;
+        $('stagetxt').innerHTML = '<span class="err">Error: '+esc(s.error)+'</span>';
+        $('log').innerHTML += '\n<span class="err">Error: '+esc(s.error)+'</span>'; }
+      if(s.state==='cancelled'){ stop(); forgetJob(); $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Cancelled'); $('log').textContent=s.error||'Job cancelled.'; }
+      } catch(e) { if(++failures >= 8){ stop(); activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Status unavailable'); $('log').textContent=String(e); } }
+  };
+  poll(); activePoll=setInterval(poll,1000);
+}
 function startJob(body, btn){
   btn.disabled = true; $('result').innerHTML=''; $('log').textContent='Starting...'; setProgress(1,'Starting');
   fetch('/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
   .then(r=>r.json()).then(d=>{
     if(d.error){ $('log').innerHTML = '<span class="err">'+esc(d.error)+'</span>'; setProgress(0,d.error); btn.disabled=false; return; }
-    activeJobId = d.job; $('canceljob').hidden=false; $('canceljob').disabled=false;
-    let failures = 0;
-    const t = setInterval(async ()=>{
-      try {
-      const response = await fetch('/status/'+d.job);
-      if(!response.ok) throw new Error('Job status is unavailable.');
-      const s = await response.json(); failures = 0;
-      $('log').textContent = (s.log||[]).join('\n') || (s.state==='queued' ? 'Waiting in queue...' : 'Working...'); $('log').scrollTop = 1e9;
-      setProgress(s.pct, s.stage, s.eta);
-      if(s.state==='done'){ clearInterval(t); activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(100,'Done - '+s.file); show(s.file,s.srt); refreshList(); }
-      if(s.state==='error'){ clearInterval(t); btn.disabled=false; setProgress(0,'Error');
-        activeJobId=null; $('canceljob').hidden=true;
-        $('stagetxt').innerHTML = '<span class="err">Error: '+esc(s.error)+'</span>';
-        $('log').innerHTML += '\n<span class="err">Error: '+esc(s.error)+'</span>'; }
-      if(s.state==='cancelled'){ clearInterval(t); activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Cancelled'); $('log').textContent=s.error||'Job cancelled.'; }
-      } catch(e) { if(++failures >= 8){ clearInterval(t); activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Status unavailable'); $('log').textContent=String(e); } }
-    }, 1000);
-  }).catch(e=>{ activeJobId=null; $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Could not submit job'); $('log').textContent=String(e); });
+    watchJob(d.job, btn);
+  }).catch(e=>{ forgetJob(); $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Could not submit job'); $('log').textContent=String(e); });
 }
 function castChanges(){ const out={}; Object.entries(cast).forEach(([n,c])=>{ if(c.changed) out[n]={type:c.type, voice:c.voice}; }); return out; }
 function cartoonBody(){ return {mode:'cartoon', name:$('cname').value, script:$('cscript').value, language:$('clang').value,
@@ -896,7 +920,17 @@ document.querySelectorAll('.tab').forEach(b => b.onclick = () => {
   $('tab-cartoon').hidden = b.dataset.tab !== 'cartoon';
   $('tab-slides').hidden = b.dataset.tab !== 'slides';
 });
-loadSettings(); loadTemplates(); loadVoices(); refreshList();
+function restoreActiveJob(){
+  try {
+    const saved=JSON.parse(localStorage.getItem(ACTIVE_JOB_KEY)||'null');
+    if(saved && typeof saved.id==='string'){
+      const btn=$(saved.buttonId) || $('go');
+      $('stagetxt').textContent='Restoring render status…';
+      watchJob(saved.id, btn);
+    }
+  } catch(e) { forgetJob(); }
+}
+loadSettings(); loadTemplates(); loadVoices(); refreshList(); restoreActiveJob();
 </script></body></html>"""
 
 
