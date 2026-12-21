@@ -31,14 +31,14 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 
 | ID | Test | Expected result | Status |
 | --- | --- | --- | --- |
-| C01 | Same character across 10 scenes | Consistent appearance | [ ] Not run |
-| C02 | Multiple boys with different names | Visually distinguishable characters | [ ] Not run |
-| C03 | Child and adult together | Appropriate height and proportions | [ ] Not run |
+| C01 | Same character across 10 scenes | Consistent appearance | [~] Same profile values checked across 10 parsed scenes; rendered-frame review remains |
+| C02 | Multiple boys with different names | Visually distinguishable characters | [~] Distinct generated appearance profiles checked; rendered-frame review remains |
+| C03 | Child and adult together | Appropriate height and proportions | [~] Character model heights checked; visual output review remains |
 | C04 | Character changing clothes | Changes only when specified | [ ] Not run |
-| C05 | Character disappearing and returning | Original appearance restored | [ ] Not run |
-| C06 | Character with glasses or accessories | Accessories remain consistent | [ ] Not run |
+| C05 | Character disappearing and returning | Original appearance restored | [~] Shared profile identity checked across repeated scenes; rendered re-entry not reviewed |
+| C06 | Character with glasses or accessories | Accessories remain consistent | [~] Glasses and hat fields survive profile creation; rendered output not reviewed |
 | C07 | Seven characters in one scene | No unintended overlap or missing speakers | [ ] Not run |
-| C08 | Manual character customization | User selections persist | [ ] Not run |
+| C08 | Manual character customization | User selections persist | [x] Type and voice overrides persist through a second browser preview and are applied in the render plan |
 
 **Metric:** Count unintended appearance changes per video. Target: zero.
 
@@ -137,11 +137,12 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -m unittest discover -s tests -v`: 24 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -m unittest discover -s tests -v`: 29 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
 - Browser checks verified storyboard preview, Edit this version, and retained cast type/voice selections after a second preview.
+- Character profile unit tests cover 10-scene identity, distinct boys, child/adult model heights, accessories, and type/voice overrides; visual consistency still needs rendered-frame review.
 - Browser check for an ambiguous story displayed the no-speaker warning and copied the understood version back into the editable script field.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
