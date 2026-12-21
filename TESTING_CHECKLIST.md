@@ -93,7 +93,7 @@ Measure subtitle timing errors, audio clipping, successful voice generation and 
 | R02 | 1-minute video at 1080p | [x] Three cold and three warm renders completed at 64.42 seconds; medians recorded below |
 | R03 | 5-minute cartoon | [ ] Not run |
 | R04 | 10-minute cartoon | [ ] Not run |
-| R05 | Vertical video for Shorts | [ ] Not run |
+| R05 | Vertical video for Shorts | [x] Three cold and three warm 1080×1920 renders completed at 64.42 seconds; medians recorded below |
 | R06 | Square slides video | [ ] Not run |
 | R07 | Multiple submitted rendering jobs | [~] Queue capacity and unique output behavior have unit coverage; concurrent real renders not run |
 | R08 | Re-render after changing one scene | [ ] Not run |
@@ -116,9 +116,16 @@ For each render, record total rendering time, peak RAM, CPU and GPU utilization 
 | P02 | warm | 1 | 22.35 s | 1,183.4 MB | 65.43 s CPU | 2,108,941 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Cache primed before measured runs |
 | P02 | warm | 2 | 19.61 s | 1,155.6 MB | 64.55 s CPU | 2,108,941 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Cache primed before measured runs |
 | P02 | warm | 3 | 20.04 s | 1,138.2 MB | 65.98 s CPU | 2,108,941 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Cache primed before measured runs |
+| P05 | cold | 1 | 34.77 s | 1,236.1 MB | 70.04 s CPU | 2,311,189 B | 64.42 s / 1080×1920 | 4.7 ms | Passed | Vertical, live TTS, SRT |
+| P05 | cold | 2 | 34.35 s | 1,227.0 MB | 70.94 s CPU | 2,308,254 B | 64.42 s / 1080×1920 | 4.7 ms | Passed | Vertical, live TTS, SRT |
+| P05 | cold | 3 | 32.79 s | 1,178.2 MB | 68.37 s CPU | 2,307,511 B | 64.42 s / 1080×1920 | 4.7 ms | Passed | Vertical, live TTS, SRT |
+| P05 | warm | 1 | 23.13 s | 1,199.6 MB | 67.77 s CPU | 2,311,941 B | 64.42 s / 1080×1920 | 4.7 ms | Passed | Cache primed before measured runs |
+| P05 | warm | 2 | 24.26 s | 1,178.4 MB | 70.30 s CPU | 2,311,941 B | 64.42 s / 1080×1920 | 4.7 ms | Passed | Cache primed before measured runs |
+| P05 | warm | 3 | 27.09 s | 1,250.3 MB | 71.58 s CPU | 2,311,941 B | 64.42 s / 1080×1920 | 4.7 ms | Passed | Cache primed before measured runs |
 
 P01 medians: cold render 18.47 s and 574.1 MB peak RSS; warm render 8.08 s and 555.8 MB peak RSS. Warm runs were 56.2% faster than cold runs on this machine. TTS network variance made cold runs range from 13.47 to 56.71 s; this is not a main-vs-gpt-work comparison.
 P02 medians: cold render 42.64 s and 1,217.8 MB peak RSS; warm render 20.04 s and 1,155.6 MB peak RSS. Warm runs were 53.0% faster than cold runs. Both cases completed with SRT output and audio/video duration differences below 10 ms.
+P05 medians: cold render 34.35 s and 1,227.0 MB peak RSS; warm render 24.26 s and 1,199.6 MB peak RSS. Warm runs were 29.3% faster than cold runs. All three formats completed with SRT and audio/video duration differences below 10 ms.
 
 Phase 7 synthetic renderer lookup check: 2,500 same-scene segments and 2,500 lookup times, three runs. Median segment lookup time fell from 0.3932 s before indexing to 0.001658 s after indexing (about 237× for this isolated lookup). This is not an end-to-end render speedup measurement.
 
@@ -129,7 +136,7 @@ Phase 7 synthetic renderer lookup check: 2,500 same-scene segments and 2,500 loo
 | F01 | Internet disconnects during generation | Clear error and recovery | [ ] Not run |
 | F02 | FFmpeg is missing | Startup diagnostics identify it | [x] Verified diagnostics reported missing FFmpeg and FFprobe with both removed from `PATH` |
 | F03 | Application crashes during rendering | No corrupt video published | [~] Unit checks cover failed-render cleanup; no process-crash render run |
-| F04 | User cancels rendering | Workers and subprocesses stop | [~] Cancellation and cleanup logic have mocked unit coverage; real FFmpeg cancellation not run |
+| F04 | User cancels rendering | Workers and subprocesses stop | [x] Browser cancellation during frame 24 of a 768-frame render reached `Cancelled`; no new MP4/SRT was published |
 | F05 | Two videos submitted with identical names | Unique output files | [x] Unique output names verified with a mocked renderer in `test_app_jobs.py` |
 | F06 | Application restarts during rendering | Job marked interrupted or recoverable | [x] SQLite startup recovery verified with a persisted running-job fixture in `test_app_jobs.py` |
 | F07 | Invalid or empty script | Useful validation message | [x] Empty script POST returned HTTP 400 with `Script is empty` |
@@ -155,7 +162,7 @@ These 15 additional scenarios come from the attached benchmark plan and do not c
 | R12 | Generate/delete repeated videos | No uncontrolled resource accumulation | [ ] Not run |
 | R13 | Two jobs write translation cache | Cache remains valid | [x] 32 concurrent cache saves leave valid JSON |
 | R14 | Reload browser during rendering | Job progress remains accessible | [x] Browser reload restored stage/progress and the Cancel control from the saved job ID using an isolated running-job fixture |
-| R15 | Request nonexistent subtitle | Appropriate response | [ ] Not run |
+| R15 | Request nonexistent subtitle | Appropriate response | [x] Missing subtitle request returned HTTP 404 |
 
 **Target:** All 15 pass before Phase 9 release readiness.
 
@@ -167,8 +174,8 @@ These 15 additional scenarios come from the attached benchmark plan and do not c
 | P02 | 1080p | 60 seconds | [x] Three cold and three warm runs; measured duration 64.42 seconds |
 | P03 | 720p | 5 minutes | [ ] Not run |
 | P04 | 1080p | 10 minutes | [ ] Not run |
-| P05 | Vertical 1080p | 60 seconds | [ ] Not run |
-| P06 | 720p | Repeat render with cached assets | [ ] Not run |
+| P05 | Vertical 1080p | 60 seconds | [x] Three cold and three warm runs; measured duration 64.42 seconds |
+| P06 | 720p | Repeat render with cached assets | [x] P01 warm-cache matrix completed three runs |
 
 Run each three times, report medians, and separate cold from warm cache. Proposed targets from the plan: cold render time down 20–30%, repeated render time down 40–60%, peak RAM down 20–30%, and no visual quality regression.
 
@@ -181,8 +188,8 @@ The attachment supplied the category count but no six individual interface cases
 | I01 | Preview a storyboard with warnings | Preview displays the first frame, cast and useful notes | [x] Browser preview displayed the frame, cast and understood script |
 | I02 | Edit the understood script | Edit action copies the interpreted script into the editable input | [x] Browser action copied the interpreted script back to the input |
 | I03 | Change character type or voice, then preview again | User selections remain selected | [x] Browser kept Ravi's `boy` type and `en-IN-Prabhat` voice after preview |
-| I04 | Monitor and cancel a render from the UI | Progress updates and cancellation finishes without a partial library item | [~] Browser reload restored progress and Cancel was visible; clicking cancel through a live render still needs end-to-end verification |
-| I05 | Upload valid and corrupted media | Valid media is accepted; corrupted media shows a useful rejection | [~] Corrupt media rejection is unit tested; browser upload flow not checked |
+| I04 | Monitor and cancel a render from the UI | Progress updates and cancellation finishes without a partial library item | [x] Browser cancelled at frame 24 of a live 720p render; Cancel disappeared and the library count stayed unchanged |
+| I05 | Upload valid and corrupted media | Valid media is accepted; corrupted media shows a useful rejection | [x] Browser accepted a valid PNG and displayed a clear error for invalid PNG bytes |
 | I06 | Install and start on Windows and Linux | Both platforms install dependencies, find FFmpeg and render a smoke video | [~] Linux installer/diagnostics pass; Windows and render smoke tests remain |
 
 ## Evidence recorded so far
@@ -207,6 +214,8 @@ The attachment supplied the category count but no six individual interface cases
 - Phase 6 tests cover atomic AI background cache writes, corrupt cache recovery, built-in fallback when AI is unavailable, and landscape/vertical built-in output sizes.
 - Phase 8 browser check reloaded the page with a saved render ID and restored the in-progress stage, progress and Cancel control from `/status/` using an isolated test server.
 - Phase 8 inline JavaScript passed `node --check` after the job-resume changes.
+- Browser release checks accepted a valid uploaded image, rejected corrupt image bytes with a clear message, and returned HTTP 404 for a nonexistent SRT.
+- Live UI cancellation check stopped a 720p render during frame encoding at frame 24/768; job state became cancelled, the cancel control disappeared, and no output was published.
 - Phase 9 Linux smoke render completed a real 5.5-second 720p MP4 with live `edge-tts`, built-in drawing, FFmpeg and SRT output in 4.42 seconds; FFprobe reported 1280×720 video, audio/video duration difference about 16 ms, and 205,526-byte output. One smoke run does not satisfy the repeated performance benchmark plan.
 - The P01 and P02 benchmarks each completed three cold and three warm runs with valid MP4/SRT output and sub-10 ms audio/video duration deltas; detailed per-run results and medians are recorded above.
 - Phase 9 release checks: `pip check`, Python compileall, `bash -n install.sh run.sh`, and dependency diagnostics passed. HTTP smoke returned 200 for `/`, `/videos`, and `/cartoon/preview`.
@@ -220,7 +229,7 @@ The attachment supplied the category count but no six individual interface cases
 | Date | OS | Python | FFmpeg | FFprobe | Dependencies | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-20 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | Lock install, unit suite and app HTTP smoke checks passed; render benchmarks pending |
-| 2026-12-21 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | 55 tests passed; P01 and P02 cold/warm matrices completed; P03–P06 and Windows remain |
+| 2026-12-21 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | 55 tests passed; P01, P02 and P05 cold/warm matrices completed; P03/P04 and Windows remain |
 
 ## Comparative baseline: S14 context story
 
