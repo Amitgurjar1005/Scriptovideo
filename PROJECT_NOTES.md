@@ -294,7 +294,8 @@ New module `staging.py`: a small 2.5D stage per scene, driven only by what the s
   with someone sitting starts with them already seated. Someone woken by another person wakes only after that
   person has walked over and bent down.
 - "near the road" / "beside the shop" no longer moves the story to a new place.
-- Scenes without actions look exactly as before. Turn staging off: `S2V_NO_STAGING=1`.
+- Scripted actions use the 2.5D stage; all scenes also use the same CPU-only shallow group perspective.
+  Turn action staging off: `S2V_NO_STAGING=1`.
 - Limits: actions are understood from English wording (scripts written in Hindi still get the old layout);
   front-facing 2D characters (no turning around / 3D); one bed / board / sofa per scene.
 - Copy of the files after this change: `.backup/after-staging/` (cartoon.py from just before it:

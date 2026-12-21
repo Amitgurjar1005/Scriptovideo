@@ -6,6 +6,14 @@ import understand
 
 
 class AnimationStagingTests(unittest.TestCase):
+    def test_cpu_perspective_projection_scales_and_raises_distant_marks(self):
+        scale_front, floor_front = cartoon._perspective(0.0, 720, 676)
+        scale_back, floor_back = cartoon._perspective(0.5, 720, 676)
+        self.assertEqual(scale_front, 1.0)
+        self.assertEqual(floor_front, 676)
+        self.assertAlmostEqual(scale_back, 0.79)
+        self.assertLess(floor_back, floor_front)
+
     def make_stage(self, actions, location="park"):
         body = ["character: RAVI, boy", "scene: " + location]
         for action, text in actions:
@@ -27,6 +35,17 @@ class AnimationStagingTests(unittest.TestCase):
         self.assertGreater(pos["ARUN"]["z"], pos["BINA"]["z"])
         self.assertGreater(pos["CHIRAG"]["z"], pos["BINA"]["z"])
         self.assertEqual(pos["BINA"]["z"], 0.0)
+
+    def test_non_staged_group_frame_renders_with_depth_aware_sprite_scale(self):
+        body = ("character: ARUN, boy\ncharacter: BINA, girl\ncharacter: CHIRAG, boy\n"
+                "scene: park, ARUN, BINA, CHIRAG\nARUN: Let us explore together.")
+        plan = cartoon.parse(body)
+        width, height = 320, 180
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        renderer.prepare_backgrounds()
+        frame = renderer.frame(timeline["segs"][0]["start"] + 0.5, preview_mouth=0)
+        self.assertEqual(frame.size, (width, height))
 
     def test_staged_idle_character_keeps_layout_depth(self):
         body = ("character: ARUN, boy\ncharacter: BINA, girl\ncharacter: CHIRAG, boy\nscene: park\n"

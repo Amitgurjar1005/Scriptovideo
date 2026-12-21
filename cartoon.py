@@ -1768,6 +1768,14 @@ def _ease(x):
     return x * x * (3 - 2 * x)
 
 
+def _perspective(depth, height, floor):
+    """Cheap CPU 2.5D projection: distant stage marks are smaller and nearer the horizon."""
+    depth = max(0.0, min(1.0, float(depth)))
+    scale = 1.0 - 0.42 * depth
+    horizon = height * 0.68
+    return scale, int(round(floor - depth * (floor - horizon)))
+
+
 def scenery_is_ai(mode):
     try:
         import scenery
@@ -2160,7 +2168,10 @@ class Renderer:
         zzz_marks = []
         for name, p in pos.items():
             c = self.plan["characters"][name]
-            u = p["h"] / 100.0
+            z = p.get("z", 0.0)
+            scale, person_floor = _perspective(z, H, floor)
+            h = max(8, int(p["h"] * scale))
+            u = h / 100.0
             sst = st.state(name, t) if (st is not None and st.controls(name)) else None
             if sst is not None and sst["hidden"]:
                 continue
@@ -2244,23 +2255,24 @@ class Renderer:
                 speed = 9 if (name == speaker or expr in ("happy", "laugh")) else 3
                 arm = ("tail", int(round(25 * math.sin(t * speed + c["phase"]) / 10.0) * 10))
             if sst is None:
-                sprite, ax, ay = draw_character(c, p["h"], mouth, blink, expr, arm, look, p["side"], legs, head_dy)
-                px, py = int(x - ax), int(floor - ay + yoff)
+                sprite, ax, ay = draw_character(c, h, mouth, blink, expr, arm, look, p["side"], legs, head_dy)
+                px, py = int(x - ax), int(person_floor - ay + yoff)
                 if LOOK3D:
-                    self._ground_shadow(img, x, floor, sprite.width * (0.7 if c.get("ghost") else 1),
-                                        max(0.15, min(1.0, 1 + yoff / max(1, p["h"]) * 3)) *
+                    self._ground_shadow(img, x, person_floor, sprite.width * (0.7 if c.get("ghost") else 1),
+                                        max(0.15, min(1.0, 1 + yoff / max(1, h) * 3)) *
                                         (0.5 if c.get("ghost") else 1), si=si)
                 sprite = self.graded_sprite(sprite, si)
-                layers.append((0.0, len(layers), sprite, px, py))
+                layers.append((z, len(layers), sprite, px, py))
                 top_units = (21 if c["type"] == "dog" else 13) if c.get("animal") else 0
                 heads[name] = (x, py + int((12 + top_units) * u), u)
                 continue
             # --- a character on the stage: depth, pose, props
             import staging
             x, z = sst["x"], sst["z"]
-            h = max(8, int(p["h"] * staging.scale_at(z)))
+            scale, person_floor = _perspective(z, H, floor)
+            h = max(8, int(p["h"] * scale))
             u = h / 100.0
-            feet = st.feet_y(z)
+            feet = person_floor
             if sst["moving"]:
                 legs = sst["legs"]
                 yoff = -abs(math.sin(t * (14 if abs(legs) > 2 else 10) * math.pi / 4)) * 1.4 * u
@@ -2372,7 +2384,10 @@ class Renderer:
                         _, mp = effects.camera(Image.new("RGB", (8, 8)), 1.0, 0, 0) if zz <= 1.001 else \
                             (None, self._mapper(zz, ccx, ccy))
                         hx = heads[speaker][0] if not (speaker in sc["enter"]) else pos[speaker]["x"]
-                        ht = int(floor - (pos[speaker]["h"] * 1.0)) + int(pos[speaker]["h"] * 0.02)
+                        sp = pos[speaker]
+                        speaker_scale, speaker_floor = _perspective(sp.get("z", 0.0), H, floor)
+                        speaker_h = sp["h"] * speaker_scale
+                        ht = int(speaker_floor - speaker_h) + int(speaker_h * 0.02)
                         if self.stage(si) is not None and self.stage(si).controls(speaker):
                             hx, ht = heads[speaker][0], heads[speaker][1]
                         if self.plan["characters"][speaker].get("animal"):
