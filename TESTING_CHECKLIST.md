@@ -202,6 +202,7 @@ The standard S14 fixture is [S14_context.txt](./tests/fixtures/scripts/S14_conte
 | Character inventory | Ravi (boy), Priya (woman), Mr. Sharma (teacher) | Three names; Ravi boy, Priya woman, Mr. Sharma man | Three names with boy, woman and teacher types |
 | Relationships | Priya is Ravi's mother; Mr. Sharma is Ravi's teacher | Relationship links not exposed in a structured result | Both `mother_of=RAVI` and `teacher_of=RAVI` retained |
 | Scene sequence | Bedroom, classroom, bedroom | Four scenes, including an extra bedroom preamble scene | Three scenes in the expected order |
+| First preview frame | Ravi asleep in bedroom; Priya wakes him | Shows all three cast members in the bedroom, including Mr. Sharma | Shows Ravi asleep with Priya at the bedside; Mr. Sharma is absent |
 | Mother entering | Priya enters | Assigned to Ravi | Assigned to Priya |
 | Mother walking to Ravi | Priya walks to Ravi | Assigned Ravi walking to Mr. Sharma | Assigned Priya walking to Ravi |
 | Teacher writing | Mr. Sharma writes on board | Assigned to Mr. Sharma | Assigned to Mr. Sharma |
