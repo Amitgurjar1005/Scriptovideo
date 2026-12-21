@@ -90,7 +90,7 @@ Measure subtitle timing errors, audio clipping, successful voice generation and 
 | ID | Test | Status |
 | --- | --- | --- |
 | R01 | 30-second video at 720p | [x] Three cold and three warm renders completed at 31.96 seconds; medians recorded in the benchmark table below |
-| R02 | 1-minute video at 1080p | [ ] Not run |
+| R02 | 1-minute video at 1080p | [x] Three cold and three warm renders completed at 64.42 seconds; medians recorded below |
 | R03 | 5-minute cartoon | [ ] Not run |
 | R04 | 10-minute cartoon | [ ] Not run |
 | R05 | Vertical video for Shorts | [ ] Not run |
@@ -110,8 +110,15 @@ For each render, record total rendering time, peak RAM, CPU and GPU utilization 
 | P01 | warm | 1 | 7.86 s | 555.8 MB | 17.91 s CPU | 1,120,232 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Isolated cache primed before runs |
 | P01 | warm | 2 | 8.45 s | 553.9 MB | 18.09 s CPU | 1,120,232 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Isolated cache primed before runs |
 | P01 | warm | 3 | 8.08 s | 574.6 MB | 18.05 s CPU | 1,120,232 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Isolated cache primed before runs |
+| P02 | cold | 1 | 61.88 s | 1,217.8 MB | 66.13 s CPU | 2,104,683 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Live TTS, classroom drawing, SRT |
+| P02 | cold | 2 | 35.60 s | 1,172.3 MB | 66.34 s CPU | 2,112,325 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Live TTS/network variance |
+| P02 | cold | 3 | 42.64 s | 1,225.6 MB | 66.28 s CPU | 2,108,435 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Live TTS, classroom drawing, SRT |
+| P02 | warm | 1 | 22.35 s | 1,183.4 MB | 65.43 s CPU | 2,108,941 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Cache primed before measured runs |
+| P02 | warm | 2 | 19.61 s | 1,155.6 MB | 64.55 s CPU | 2,108,941 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Cache primed before measured runs |
+| P02 | warm | 3 | 20.04 s | 1,138.2 MB | 65.98 s CPU | 2,108,941 B | 64.42 s / 1920×1080 | 4.7 ms | Passed | Cache primed before measured runs |
 
 P01 medians: cold render 18.47 s and 574.1 MB peak RSS; warm render 8.08 s and 555.8 MB peak RSS. Warm runs were 56.2% faster than cold runs on this machine. TTS network variance made cold runs range from 13.47 to 56.71 s; this is not a main-vs-gpt-work comparison.
+P02 medians: cold render 42.64 s and 1,217.8 MB peak RSS; warm render 20.04 s and 1,155.6 MB peak RSS. Warm runs were 53.0% faster than cold runs. Both cases completed with SRT output and audio/video duration differences below 10 ms.
 
 Phase 7 synthetic renderer lookup check: 2,500 same-scene segments and 2,500 lookup times, three runs. Median segment lookup time fell from 0.3932 s before indexing to 0.001658 s after indexing (about 237× for this isolated lookup). This is not an end-to-end render speedup measurement.
 
@@ -157,7 +164,7 @@ These 15 additional scenarios come from the attached benchmark plan and do not c
 | ID | Resolution | Duration/scenario | Status |
 | --- | --- | --- | --- |
 | P01 | 720p | 30 seconds | [x] Three cold and three warm runs; measured duration 31.96 seconds |
-| P02 | 1080p | 60 seconds | [ ] Not run |
+| P02 | 1080p | 60 seconds | [x] Three cold and three warm runs; measured duration 64.42 seconds |
 | P03 | 720p | 5 minutes | [ ] Not run |
 | P04 | 1080p | 10 minutes | [ ] Not run |
 | P05 | Vertical 1080p | 60 seconds | [ ] Not run |
@@ -201,6 +208,7 @@ The attachment supplied the category count but no six individual interface cases
 - Phase 8 browser check reloaded the page with a saved render ID and restored the in-progress stage, progress and Cancel control from `/status/` using an isolated test server.
 - Phase 8 inline JavaScript passed `node --check` after the job-resume changes.
 - Phase 9 Linux smoke render completed a real 5.5-second 720p MP4 with live `edge-tts`, built-in drawing, FFmpeg and SRT output in 4.42 seconds; FFprobe reported 1280×720 video, audio/video duration difference about 16 ms, and 205,526-byte output. One smoke run does not satisfy the repeated performance benchmark plan.
+- The P01 and P02 benchmarks each completed three cold and three warm runs with valid MP4/SRT output and sub-10 ms audio/video duration deltas; detailed per-run results and medians are recorded above.
 - Phase 9 release checks: `pip check`, Python compileall, `bash -n install.sh run.sh`, and dependency diagnostics passed. HTTP smoke returned 200 for `/`, `/videos`, and `/cartoon/preview`.
 - Phase 9 playback check: the library Play button now starts the selected MP4; browser verification showed playback advancing with `muted=false` and volume 1. FFprobe found a 44.1 kHz AAC track; decoded audio measured mean volume -18.3 dBFS and peak -2.3 dBFS.
 - Audio diagnosis: a decoded first dialogue segment from the MP4 had an RMS envelope correlation of 1.000 with its cached TTS waveform. The track contains TTS, although the user's audible output remains unconfirmed on their device.
@@ -212,7 +220,7 @@ The attachment supplied the category count but no six individual interface cases
 | Date | OS | Python | FFmpeg | FFprobe | Dependencies | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-20 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | Lock install, unit suite and app HTTP smoke checks passed; render benchmarks pending |
-| 2026-12-21 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | 55 tests passed; P01 cold/warm render matrix completed; P02–P06 and Windows remain |
+| 2026-12-21 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | 55 tests passed; P01 and P02 cold/warm matrices completed; P03–P06 and Windows remain |
 
 ## Comparative baseline: S14 context story
 

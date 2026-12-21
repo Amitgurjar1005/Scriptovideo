@@ -1,0 +1,17 @@
+character: RAVI, boy
+character: PRIYA, girl
+scene: classroom
+RAVI: Today our class is learning how plants grow and change.
+PRIYA: We begin with a small seed resting in warm soil.
+RAVI: Rain and sunlight help the tiny seed wake up.
+PRIYA: Soon a green shoot rises above the soft earth.
+RAVI: Strong roots grow down and hold the plant firmly.
+PRIYA: New leaves open wide to collect the bright sunlight.
+RAVI: Flowers appear when the healthy plant has grown.
+PRIYA: Bees visit flowers and carry pollen between them.
+RAVI: Some flowers later become fruit with many more seeds.
+PRIYA: We can share these seeds and grow new plants.
+RAVI: This cycle repeats through every season of the year.
+PRIYA: Each plant needs water, light, air, and healthy soil.
+RAVI: Let's care for our garden and watch it flourish.
+PRIYA: Now we understand how one seed becomes a plant.
