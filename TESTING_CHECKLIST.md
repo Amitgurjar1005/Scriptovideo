@@ -37,7 +37,7 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | C04 | Character changing clothes | Changes only when specified | [ ] Not run |
 | C05 | Character disappearing and returning | Original appearance restored | [~] Shared profile identity checked across repeated scenes; rendered re-entry not reviewed |
 | C06 | Character with glasses or accessories | Accessories remain consistent | [~] Glasses and hat fields survive profile creation; rendered output not reviewed |
-| C07 | Seven characters in one scene | No unintended overlap or missing speakers | [ ] Not run |
+| C07 | Seven characters in one scene | No unintended overlap or missing speakers | [~] All seven receive distinct layout positions; rendered overlap review remains |
 | C08 | Manual character customization | User selections persist | [x] Type and voice overrides persist through a second browser preview and are applied in the render plan |
 
 **Metric:** Count unintended appearance changes per video. Target: zero.
@@ -51,11 +51,11 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | A03 | Sitting | Correct alignment with chair | [~] Seat position matches chair model; rendered alignment review pending |
 | A04 | Sleeping | Correct bed position and blanket coverage | [~] Sleeping state and bed prop are checked; rendered blanket review pending |
 | A05 | Waking up | Natural transition from sleeping | [~] Wake state exits sleep; rendered transition review pending |
-| A06 | Holding a book | Book remains attached to the hand | [ ] Not run |
-| A07 | Two characters interacting | Correct proximity and orientation | [ ] Not run |
+| A06 | Holding a book | Book remains attached to the hand | [~] Staging state retains the book; rendered hand attachment review remains |
+| A07 | Two characters interacting | Correct proximity and orientation | [~] Walk-to target position is checked; rendered interaction review remains |
 | A08 | Speaking | Mouth movement synchronized with audio | [ ] Not run |
 | A09 | Facial expressions | Emotion matches context | [ ] Not run |
-| A10 | Entering and exiting | Correct direction and scene continuity | [ ] Not run |
+| A10 | Entering and exiting | Correct direction and scene continuity | [~] Entry/exit staging ends hidden as expected; visual direction review remains |
 
 Review animation at normal speed and inspect individual frames wherever problems appear.
 
@@ -137,13 +137,14 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -m unittest discover -s tests -v`: 33 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -m unittest discover -s tests -v`: 37 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
 - Browser checks verified storyboard preview, Edit this version, and retained cast type/voice selections after a second preview.
 - Character profile unit tests cover 10-scene identity, distinct boys, child/adult model heights, accessories, and type/voice overrides; visual consistency still needs rendered-frame review.
 - Animation staging unit tests verify walking movement/leg cycles, faster running, chair alignment and sleep/wake state; rendered motion and visual quality still need review.
+- Additional staging checks cover held-book state, character-to-character approach, hidden exit state and distinct layout positions for seven cast members.
 - Browser check for an ambiguous story displayed the no-speaker warning and copied the understood version back into the editable script field.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.

@@ -47,6 +47,34 @@ class AnimationStagingTests(unittest.TestCase):
         self.assertTrue(stage.state("RAVI", sleep_start + 0.2)["sleeping"])
         self.assertFalse(stage.state("RAVI", wake_start + 1.1)["sleeping"])
 
+    def test_book_stays_attached_to_the_character(self):
+        timeline, stage = self.make_stage([("hold book", "I am holding a book.")])
+        start = timeline["segs"][0]["start"]
+        self.assertEqual(stage.state("RAVI", start + 0.2)["hold"], "book")
+
+    def test_walk_to_character_targets_the_other_character_position(self):
+        plan = cartoon.parse("character: RAVI, boy\ncharacter: PRIYA, woman\nscene: park, RAVI, PRIYA\n"
+                             "stage: RAVI walkto PRIYA\nRAVI: Hello, Priya!")
+        width, height = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        stage = renderer.stage(0)
+        start = timeline["segs"][0]["start"]
+        state = stage.state("RAVI", start + 2.0)
+        target_x = stage.position("PRIYA", start + 2.0)[0]
+        self.assertLess(abs(state["x"] - target_x), width * 0.2)
+
+    def test_enter_then_exit_eventually_hides_character(self):
+        plan = cartoon.parse("character: RAVI, boy\nscene: park\nstage: RAVI enter\nRAVI: Hello!\n"
+                             "stage: RAVI exit\nRAVI: Goodbye!")
+        width, height = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        stage = renderer.stage(0)
+        last = timeline["segs"][-1]
+        state = stage.state("RAVI", last["start"] + last["dur"] + 1.0)
+        self.assertTrue(state["hidden"])
+
 
 if __name__ == "__main__":
     unittest.main()

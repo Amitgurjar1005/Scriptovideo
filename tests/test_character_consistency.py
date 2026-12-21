@@ -46,6 +46,20 @@ class CharacterConsistencyTests(unittest.TestCase):
         self.assertEqual(plan["characters"]["RAVI"]["type"], "boy")
         self.assertEqual(plan["characters"]["RAVI"]["voice"], "en-IN-PrabhatNeural")
 
+    def test_seven_scene_characters_receive_distinct_layout_positions(self):
+        names = ["RAVI", "PRIYA", "AMIT", "NEHA", "RAJ", "MINU", "KABIR"]
+        script = "\n".join("character: %s, %s" % (name, "woman" if name in ("PRIYA", "NEHA", "MINU") else "man")
+                           for name in names)
+        script += "\nscene: park, " + ", ".join(names) + "\nRAVI: Hello, everyone!"
+        plan = cartoon.parse(script)
+        width, height = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        positions = renderer.layout(0)
+
+        self.assertEqual(set(positions), set(names))
+        self.assertEqual(len({round(positions[name]["x"]) for name in names}), len(names))
+
 
 if __name__ == "__main__":
     unittest.main()
