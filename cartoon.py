@@ -2204,9 +2204,13 @@ class Renderer:
                     yoff -= math.sin(math.pi * lt / 0.6) * 14 * u
                 if "walk" in acts and lt < 2.4 and sst is None:
                     k = math.sin(math.pi * min(1.0, lt / 2.4))
-                    x += (W / 2 - p["x"]) * 0.35 * k
+                    # Explicit dialogue tags do not create a full stage track;
+                    # give them a visible travel arc even for a solo speaker
+                    # whose default position is exactly at the screen center.
+                    x += p["side"] * W * 0.035 * k
                     if 0.05 < lt < 2.35:
-                        legs = (-2, -1, 0, 1, 2, 1, 0, -1)[int(lt * 12) % 8]
+                        legs = (-2, -1, 1, 2, 1, -1)[int(lt * 12) % 6]
+                        yoff -= abs(math.sin(lt * 12 * math.pi / 3)) * 1.0 * u
                 if "dance" in acts:
                     beat = 60.0 / self.bpm
                     ph = int(lt / beat) % 2

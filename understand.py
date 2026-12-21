@@ -128,7 +128,7 @@ NOT_NAMES = {"scene", "int", "ext", "note", "title", "the", "a", "an", "and", "b
 
 ACT += [("dance", r"\b(dance|dances|dancing|danced|let's dance)\b|नाच"),
         ("clap", r"\b(clap\w*|applau\w*|well done|bravo|good job|shabash)\b|ताली|शाबाश"),
-        ("walk", r"\b(walks? (in|over|away|up|to)|walking|walked|let's go|come with me|follow me)\b|चलो|चलते हैं"),
+        ("walk", r"\b(walks? (in|over|away|up|to|around|through|across|along)|walking|walked|let's go|come with me|follow me)\b|चलो|चलते हैं"),
         ("nod", r"\b(nods?|nodding|nodded|yes,? (sir|madam|ma'am)|okay|ok)\b|हाँ जी|ठीक है"),
         ("shake", r"\b(shakes? (his|her) head|no no|never|absolutely not)\b|नहीं नहीं"),
         ("wave", "नमस्ते|नमस्कार|अलविदा|हैलो|हेलो|फिर मिलेंगे"), ("jump", "जीत गए|हुर्रे|यिप्पी"),

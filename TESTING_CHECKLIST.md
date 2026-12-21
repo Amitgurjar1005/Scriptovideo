@@ -176,7 +176,7 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work; 50 after Phase 6 backgrounds; 53 after Phase 7 optimization and Phase 8 UI changes. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work; 50 after Phase 6 backgrounds; 53 after Phase 7 optimization and Phase 8 UI changes; 55 after the latest Phase 9 playback/action fixes. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
@@ -196,6 +196,8 @@ The attachment supplied the category count but no six individual interface cases
 - Phase 9 Linux smoke render completed a real 5.5-second 720p MP4 with live `edge-tts`, built-in drawing, FFmpeg and SRT output in 4.42 seconds; FFprobe reported 1280×720 video, audio/video duration difference about 16 ms, and 205,526-byte output. One smoke run does not satisfy the repeated performance benchmark plan.
 - Phase 9 release checks: `pip check`, Python compileall, `bash -n install.sh run.sh`, and dependency diagnostics passed. HTTP smoke returned 200 for `/`, `/videos`, and `/cartoon/preview`.
 - Phase 9 playback check: the library Play button now starts the selected MP4; browser verification showed playback advancing with `muted=false` and volume 1. FFprobe found a 44.1 kHz AAC track; decoded audio measured mean volume -18.3 dBFS and peak -2.3 dBFS.
+- Audio diagnosis: a decoded first dialogue segment from the MP4 had an RMS envelope correlation of 1.000 with its cached TTS waveform. The track contains TTS, although the user's audible output remains unconfirmed on their device.
+- Spoken action regression: `walk around ... and wave` now retains both walk and wave tags. A reviewed 720p render shows a lateral walking step with the wave; unit coverage verifies the walk tag changes the rendered frame.
 - Reviewed 720p frames for chair sitting, sleeping, waking, book holding, character approach and entry/exit; the A07 front-facing orientation limitation remains recorded.
 
 ## Test environment record

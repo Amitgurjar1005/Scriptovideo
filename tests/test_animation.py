@@ -1,6 +1,8 @@
 import unittest
+import copy
 
 import cartoon
+import understand
 
 
 class AnimationStagingTests(unittest.TestCase):
@@ -33,6 +35,24 @@ class AnimationStagingTests(unittest.TestCase):
         first = renderer.frame(start + 0.2).tobytes()
         second = renderer.frame(start + 0.4).tobytes()
         self.assertNotEqual(first, second)
+
+    def test_spoken_walk_tag_moves_a_centered_character(self):
+        script = ("character: RAVI, boy\nscene: park\n"
+                  "RAVI: I can walk around the big tree and wave to my friends.")
+        plan = cartoon.parse(understand.understand(script)[0])
+        self.assertIn("walk", plan["scenes"][0]["lines"][0]["actions"])
+        plain_plan = copy.deepcopy(plan)
+        plain_plan["scenes"][0]["lines"][0]["actions"].remove("walk")
+        outputs = []
+        for current in (plan, plain_plan):
+            current["anim"] = cartoon.anim_options("simple", current.get("style"))
+            width, height = cartoon.SIZES["720p"]
+            timeline = cartoon.build_timeline(current, width, height, progress=lambda *_: None, fake_audio=True)
+            renderer = cartoon.Renderer(current, timeline, width, height, "drawn", progress=lambda *_: None)
+            renderer.prepare_backgrounds()
+            start = timeline["segs"][0]["start"]
+            outputs.append(renderer.frame(start + 1.2, preview_mouth=0).tobytes())
+        self.assertNotEqual(outputs[0], outputs[1])
 
     def test_running_moves_faster_than_walking(self):
         walk_tl, walk = self.make_stage([("walk", "I am walking.")])

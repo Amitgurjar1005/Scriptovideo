@@ -33,6 +33,13 @@ class LanguageDetectionTests(unittest.TestCase):
 
 
 class ContextUnderstandingTests(unittest.TestCase):
+    def test_dialogue_line_keeps_walk_and_wave_actions_together(self):
+        script = ("character: RAVI, boy\nscene: park\n"
+                  "RAVI: I can walk around the big tree and wave to my friends.")
+        understood, _ = understand.understand(script)
+        plan = cartoon.parse(understood)
+        self.assertEqual(set(plan["scenes"][0]["lines"][0]["actions"]), {"walk", "wave"})
+
     def test_ravi_school_story_has_three_characters_scenes_and_core_actions(self):
         source_path = Path(__file__).parent / "fixtures" / "scripts" / "S14_context.txt"
         source = source_path.read_text(encoding="utf-8")
