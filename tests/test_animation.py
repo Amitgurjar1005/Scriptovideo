@@ -58,6 +58,17 @@ class AnimationStagingTests(unittest.TestCase):
         self.assertTrue(stage.state("RAVI", sleep_start + 0.2)["sleeping"])
         self.assertFalse(stage.state("RAVI", wake_start + 1.1)["sleeping"])
 
+    def test_waking_rotates_smoothly_from_lying_to_sitting(self):
+        timeline, stage = self.make_stage([("sleep bed", "I am asleep."), ("wake", "I wake up.")],
+                                          location="bedroom")
+        wake_start = timeline["segs"][1]["start"]
+        early = stage.state("RAVI", wake_start + 0.05)["rot"]
+        middle = stage.state("RAVI", wake_start + 0.45)["rot"]
+        late = stage.state("RAVI", wake_start + 0.85)["rot"]
+        self.assertGreater(early, middle)
+        self.assertGreater(middle, late)
+        self.assertAlmostEqual(middle, 45.0, delta=1.0)
+
     def test_book_stays_attached_to_the_character(self):
         timeline, stage = self.make_stage([("hold book", "I am holding a book.")])
         start = timeline["segs"][0]["start"]

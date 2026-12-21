@@ -52,7 +52,7 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | A04 | Sleeping | Correct bed position and blanket coverage | [x] Reviewed 720p frame shows the character's head on the pillow and blanket covering the body |
 | A05 | Waking up | Natural transition from sleeping | [x] Wake state exits sleep; reviewed 720p mid-transition frame shows the character sitting up from the bed |
 | A06 | Holding a book | Book remains attached to the hand | [x] Staging state retains the book and a reviewed 720p frame shows a colored cover and pages held against the hand |
-| A07 | Two characters interacting | Correct proximity and orientation | [~] Walk-to target position is checked; rendered interaction review remains |
+| A07 | Two characters interacting | Correct proximity and orientation | [~] 720p frame shows Ravi close to Priya after walk-to; both remain front-facing, so orientation toward the other character is not demonstrated |
 | A08 | Speaking | Mouth movement synchronized with audio | [ ] Not run |
 | A09 | Facial expressions | Emotion matches context | [ ] Not run |
 | A10 | Entering and exiting | Correct direction and scene continuity | [~] Entry/exit staging ends hidden as expected; visual direction review remains |
