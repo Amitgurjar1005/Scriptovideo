@@ -55,7 +55,7 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | A07 | Two characters interacting | Correct proximity and orientation | [~] 720p frame shows Ravi close to Priya after walk-to; both remain front-facing, so orientation toward the other character is not demonstrated |
 | A08 | Speaking | Mouth movement synchronized with audio | [ ] Not run |
 | A09 | Facial expressions | Emotion matches context | [ ] Not run |
-| A10 | Entering and exiting | Correct direction and scene continuity | [~] Entry/exit staging ends hidden as expected; visual direction review remains |
+| A10 | Entering and exiting | Correct direction and scene continuity | [x] Reviewed 720p frames show entry from the doorway and exit moving back to the doorway before disappearing |
 
 Review animation at normal speed and inspect individual frames wherever problems appear.
 
