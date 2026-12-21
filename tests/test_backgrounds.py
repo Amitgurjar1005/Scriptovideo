@@ -10,6 +10,13 @@ import scenery
 
 
 class BackgroundTests(unittest.TestCase):
+    def test_default_ai_prompt_uses_cinematic_3d_art_direction_and_stage_composition(self):
+        prompt = scenery.ai_prompt("park", "huge treehouse beside a floating island", [], False)
+        for phrase in ("cinematic stylized 3D animated feature film", "global illumination",
+                       "volumetric sun rays", "central lower third open", "no characters"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, prompt)
+
     def test_ai_cache_publication_is_atomic_and_reused(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Image.new("RGB", (256, 144), (80, 150, 210))

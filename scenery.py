@@ -76,10 +76,13 @@ def find_props(text):
 # =========================================================================== AI pictures
 # picture styles for AI backgrounds ("ai" alone = the default, 3d)
 AI_STYLES = {
-    "3d": "3D cartoon style empty environment, background plate from a 3D animated movie, stylized "
-          "toy-like 3D render of a place, "
-          "soft global illumination, warm sunny daylight, cheerful natural colors, rounded shapes, "
-          "clean and detailed, gentle depth of field",
+    # Keep this as a specific visual art direction: the old generic "3D cartoon" wording produced
+    # simple, toy-like plates that did not match the user's cinematic animated-film reference.
+    "3d": "premium cinematic stylized 3D animated feature film environment, richly detailed handcrafted world, "
+          "believable dimensional materials with soft tactile texture, rounded appealing shapes, lush layered set "
+          "dressing, expressive color design, warm golden-hour key light, soft global illumination, subtle rim light, "
+          "atmospheric depth, gentle volumetric sun rays, filmic color grading, polished high-end CGI render, "
+          "beautifully composed and emotionally warm",
     "storybook": "children's storybook illustration background, soft painted textures, warm pastel colors, "
                  "dreamy gentle lighting, detailed and whimsical, picture book art",
     "flat": "flat 2D cartoon background illustration, children's animated TV show style, bright clean colors, "
@@ -131,10 +134,12 @@ def ai_prompt(bg, desc, props, night, style=DEFAULT_STYLE, stage_props=()):
         names = [STAGE_PROP_TEXT[p] for p in stage_props if p in STAGE_PROP_TEXT]
         place = re.sub(r"\b(%s)s?\b,?" % "|".join(re.escape(n) for n in names), "", place) if names else place
         no_props = " No %s anywhere in the picture." % ", no ".join(names) if names else ""
-    return ("%s. The place: %s%s%s. Landscape only: empty scene with nobody in it, no people, no animals, "
-            "no creatures, no characters, no text. Wide shot, eye level. A large open empty floor or ground area "
-            "fills the bottom third in the front (a clear stage to stand on), furniture and objects only in "
-            "the middle and back, nothing close to the camera.%s" %
+    return ("%s. The place: %s%s%s. Create a polished cinematic establishing frame with rich foreground, middle "
+            "ground and background depth. Landscape only: empty scene with nobody in it, no people, no animals, "
+            "no creatures, no characters, no lettering, no logos, no watermark. Wide shot at child eye level. "
+            "Keep the central lower third open and readable for separately animated characters; place detailed "
+            "environment dressing around the sides and in the middle distance. Strong but natural composition, "
+            "soft cinematic depth of field.%s" %
             (look, place[:300], extra, tod, no_props))
 
 
