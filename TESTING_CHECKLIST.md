@@ -46,11 +46,11 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 
 | ID | Action | Expected result | Status |
 | --- | --- | --- | --- |
-| A01 | Walking | Smooth movement without foot sliding | [ ] Not run |
-| A02 | Running | Appropriate speed and movement | [ ] Not run |
-| A03 | Sitting | Correct alignment with chair | [ ] Not run |
-| A04 | Sleeping | Correct bed position and blanket coverage | [ ] Not run |
-| A05 | Waking up | Natural transition from sleeping | [ ] Not run |
+| A01 | Walking | Smooth movement without foot sliding | [~] Staging unit test verifies movement and alternating leg poses; render review pending |
+| A02 | Running | Appropriate speed and movement | [~] Staging unit test verifies greater displacement than walking; render review pending |
+| A03 | Sitting | Correct alignment with chair | [~] Seat position matches chair model; rendered alignment review pending |
+| A04 | Sleeping | Correct bed position and blanket coverage | [~] Sleeping state and bed prop are checked; rendered blanket review pending |
+| A05 | Waking up | Natural transition from sleeping | [~] Wake state exits sleep; rendered transition review pending |
 | A06 | Holding a book | Book remains attached to the hand | [ ] Not run |
 | A07 | Two characters interacting | Correct proximity and orientation | [ ] Not run |
 | A08 | Speaking | Mouth movement synchronized with audio | [ ] Not run |
@@ -137,12 +137,13 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -m unittest discover -s tests -v`: 29 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -m unittest discover -s tests -v`: 33 tests passed. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
 - Browser checks verified storyboard preview, Edit this version, and retained cast type/voice selections after a second preview.
 - Character profile unit tests cover 10-scene identity, distinct boys, child/adult model heights, accessories, and type/voice overrides; visual consistency still needs rendered-frame review.
+- Animation staging unit tests verify walking movement/leg cycles, faster running, chair alignment and sleep/wake state; rendered motion and visual quality still need review.
 - Browser check for an ambiguous story displayed the no-speaker warning and copied the understood version back into the editable script field.
 - App HTTP smoke checks returned 200 for `/` and `/videos`; an empty `/generate` request returned HTTP 400 with `Script is empty`.
 - `bash -n install.sh run.sh` passed.
