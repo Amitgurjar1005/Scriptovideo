@@ -10,6 +10,7 @@ class Character(BaseModel):
     kind: str
     appearance: Dict[str, str] = Field(default_factory=dict)
     voice: Optional[str] = None
+    relationships: Dict[str, str] = Field(default_factory=dict)
 
 
 class Action(BaseModel):
@@ -227,10 +228,43 @@ def from_plan(plan, source_text=None):
                                 description=raw_scene.get("desc") or "", characters=cast,
                                 dialogue=dialogue, actions=actions))
 
+    _add_relationships(characters, source_text or "")
+
     return Storyboard(title=plan.get("title"), language=plan.get("language") or "en-US",
                       style=plan.get("style") or "story", music=plan.get("music"),
                       characters=characters, scenes=scenes,
                       warnings=plan.get("warnings") or [])
+
+
+def _add_relationships(characters, source_text):
+    """Capture direct family/teacher relations such as 'Priya is his mother'."""
+    roles = ("mother", "mom", "father", "dad", "teacher", "principal", "sister", "brother", "daughter",
+             "son", "grandmother", "grandfather", "grandma", "grandpa", "aunt", "uncle", "friend")
+    role_pattern = "|".join(roles)
+    by_name = {character.name: character for character in characters}
+
+    def mentions(name, text):
+        if name.isascii():
+            return re.search(r"\b" + re.escape(name) + r"\b", text, re.I)
+        return re.search(r"(?<![\u0900-\u097F])" + re.escape(name) + r"(?![\u0900-\u097F])", text)
+
+    for subject in characters:
+        pattern = re.escape(subject.name) + r"\s+is\s+(his|her|their)\s+(" + role_pattern + r")\b"
+        for match in re.finditer(pattern, source_text, re.I):
+            pronoun, role = match.group(1).lower(), match.group(2).lower()
+            before = source_text[:match.start()]
+            candidates = [character for character in characters if character.name != subject.name and
+                          mentions(character.name, before)]
+            desired_kind = "man" if pronoun == "his" else "woman" if pronoun == "her" else None
+            if desired_kind:
+                matches = [character for character in candidates
+                           if (character.kind in ("man", "boy", "grandpa", "officer", "doctor", "guard", "shopkeeper")
+                               if desired_kind == "man" else
+                               character.kind in ("woman", "girl", "grandma", "teacher"))]
+                candidates = matches or candidates
+            if candidates:
+                related = candidates[-1]
+                subject.relationships[role + "_of"] = related.name
 
 
 def to_dict(storyboard):

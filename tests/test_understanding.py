@@ -43,6 +43,9 @@ class ContextUnderstandingTests(unittest.TestCase):
 
         self.assertEqual({character.name: character.kind for character in result.characters},
                          {"RAVI": "boy", "PRIYA": "woman", "MR. SHARMA": "teacher"})
+        by_name = {character.name: character for character in result.characters}
+        self.assertEqual(by_name["PRIYA"].relationships["mother_of"], "RAVI")
+        self.assertEqual(by_name["MR. SHARMA"].relationships["teacher_of"], "RAVI")
         self.assertEqual([scene.location for scene in result.scenes], ["bedroom", "classroom", "bedroom"])
         actions = [(action.actor, action.action, action.target)
                    for scene in result.scenes for action in scene.actions]
