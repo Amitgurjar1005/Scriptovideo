@@ -78,12 +78,12 @@ Measure subtitle timing errors, audio clipping, successful voice generation and 
 
 | ID | Test | Expected result | Status |
 | --- | --- | --- | --- |
-| B01 | Classroom, home, office and park | Correct environment | [ ] Not run |
+| B01 | Classroom, home, office and park | Correct environment | [~] Drawn classroom and park render at requested size; home and office scene review remains |
 | B02 | Returning to a previous location | Consistent background | [ ] Not run |
 | B03 | Day and night scenes | Appropriate lighting | [ ] Not run |
-| B04 | AI service unavailable | Built-in background fallback | [ ] Not run |
+| B04 | AI service unavailable | Built-in background fallback | [x] Mocked AI failure returns the built-in classroom background at the requested size |
 | B05 | Characters interacting with furniture | Correct positions relative to objects | [ ] Not run |
-| B06 | Different video aspect ratios | No unintended cropping | [ ] Not run |
+| B06 | Different video aspect ratios | No unintended cropping | [~] Built-in park renders at landscape and vertical sizes; AI crop composition still needs visual review |
 
 ## Video rendering and performance — 8 cases
 
@@ -174,7 +174,7 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work; 50 tests passed after Phase 6 background work. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.
@@ -188,6 +188,7 @@ The attachment supplied the category count but no six individual interface cases
 - `bash -n install.sh run.sh` passed.
 - `diagnostics.py` reported missing FFmpeg and FFprobe when `PATH` was masked; it found both normally. No video render benchmark has been run yet.
 - Phase 5 tests cover concurrent and corrupt TTS cache recovery, male/female voice assignment, distinct pitch settings for reused voices, subtitle timing, offline TTS errors, and translation preservation of cast/stage metadata and Hindi speaker gender.
+- Phase 6 tests cover atomic AI background cache writes, corrupt cache recovery, built-in fallback when AI is unavailable, and landscape/vertical built-in output sizes.
 - Reviewed 720p frames for chair sitting, sleeping, waking, book holding, character approach and entry/exit; the A07 front-facing orientation limitation remains recorded.
 
 ## Test environment record

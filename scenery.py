@@ -18,6 +18,7 @@ import re
 import urllib.parse
 import urllib.request
 import zlib
+import tempfile
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -145,16 +146,32 @@ def _no_logo(img, W, H):
     return img.crop((int(w * cut / 2), 0, int(w * (1 - cut / 2)), int(h * (1 - cut)))).resize((W, H), Image.LANCZOS)
 
 
+def _read_bg_cache(path, W, H):
+    """Return a fully decoded background from cache, discarding corrupt files."""
+    if not os.path.isfile(path):
+        return None
+    try:
+        with Image.open(path) as cached:
+            img = cached.convert("RGB")
+            img.load()
+        return _no_logo(img, W, H)
+    except (OSError, ValueError):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        return None
+
+
 def ai_background(prompt, W, H, progress=print):
     """Return a PIL image (W x H) from Pollinations, or None if it fails. Cached by prompt."""
     os.makedirs(BG_CACHE, exist_ok=True)
     key = hashlib.sha1(("%s|%dx%d" % (prompt, W, H)).encode("utf-8")).hexdigest()[:20]
     path = os.path.join(BG_CACHE, key + ".jpg")
-    if os.path.exists(path):
-        try:
-            return _no_logo(Image.open(path).convert("RGB"), W, H)
-        except Exception:
-            os.remove(path)
+    with _ai_lock:
+        cached = _read_bg_cache(path, W, H)
+    if cached is not None:
+        return cached
     rw, rh = (1280, 720) if W >= H else (720, 1280)
     url = "https://image.pollinations.ai/prompt/%s?%s" % (
         urllib.parse.quote(prompt), urllib.parse.urlencode(
@@ -167,15 +184,26 @@ def ai_background(prompt, W, H, progress=print):
     for attempt in range(8):
         try:
             with _ai_lock:
-                if os.path.exists(path):        # made meanwhile by another job (e.g. started at Preview)
-                    return _no_logo(Image.open(path).convert("RGB"), W, H)
+                cached = _read_bg_cache(path, W, H)  # made meanwhile by another job (e.g. started at Preview)
+                if cached is not None:
+                    return cached
                 req = urllib.request.Request(url, headers=headers)
                 with urllib.request.urlopen(req, timeout=120) as r:
                     data = r.read()
             img = Image.open(io.BytesIO(data)).convert("RGB")
             if img.width < 200:
                 raise ValueError("picture too small")
-            img.save(path, quality=92)
+            fd, tmp = tempfile.mkstemp(prefix="background-", suffix=".jpg.tmp", dir=BG_CACHE)
+            os.close(fd)
+            try:
+                img.save(tmp, format="JPEG", quality=92)
+                with _ai_lock:
+                    os.replace(tmp, path)
+            finally:
+                try:
+                    os.unlink(tmp)
+                except FileNotFoundError:
+                    pass
             return _no_logo(img, W, H)
         except urllib.error.HTTPError as e:
             last = e
