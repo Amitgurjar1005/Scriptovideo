@@ -48,9 +48,9 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | --- | --- | --- | --- |
 | A01 | Walking | Smooth movement without foot sliding | [~] Staging state and rendered frame changes are verified; foot-sliding review pending |
 | A02 | Running | Appropriate speed and movement | [~] Staging unit test verifies greater displacement than walking; render review pending |
-| A03 | Sitting | Correct alignment with chair | [~] Seat position matches chair model; rendered alignment review pending |
-| A04 | Sleeping | Correct bed position and blanket coverage | [~] Sleeping state and bed prop are checked; rendered blanket review pending |
-| A05 | Waking up | Natural transition from sleeping | [~] Wake state exits sleep; rendered transition review pending |
+| A03 | Sitting | Correct alignment with chair | [x] Staging places the character at the chair; reviewed 720p frame shows the character seated on the chair |
+| A04 | Sleeping | Correct bed position and blanket coverage | [x] Reviewed 720p frame shows the character's head on the pillow and blanket covering the body |
+| A05 | Waking up | Natural transition from sleeping | [x] Wake state exits sleep; reviewed 720p mid-transition frame shows the character sitting up from the bed |
 | A06 | Holding a book | Book remains attached to the hand | [x] Staging state retains the book and a reviewed 720p frame shows a colored cover and pages held against the hand |
 | A07 | Two characters interacting | Correct proximity and orientation | [~] Walk-to target position is checked; rendered interaction review remains |
 | A08 | Speaking | Mouth movement synchronized with audio | [ ] Not run |
