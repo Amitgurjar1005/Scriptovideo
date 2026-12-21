@@ -106,6 +106,8 @@ For each render, record total rendering time, peak RAM, CPU and GPU utilization 
 | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |
 |  |  | 1 |  |  |  |  |  |  |  |  |
 
+Phase 7 synthetic renderer lookup check: 2,500 same-scene segments and 2,500 lookup times, three runs. Median segment lookup time fell from 0.3932 s before indexing to 0.001658 s after indexing (about 237× for this isolated lookup). This is not an end-to-end render speedup measurement.
+
 ## Reliability and recovery — 8 cases
 
 | ID | Scenario | Expected result | Status |
@@ -174,7 +176,7 @@ The attachment supplied the category count but no six individual interface cases
 - Python syntax check passed for `app.py`, `cartoon.py`, `script2video.py`, `translate.py` and `diagnostics.py`.
 - Inline JavaScript syntax check passed with Node.js.
 - `./install.sh` installed the hash-pinned lock into `.venv` and diagnostics passed.
-- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work; 50 tests passed after Phase 6 background work. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
+- `./.venv/bin/python -W error::ResourceWarning -m unittest discover -s tests -v`: 46 tests passed after Phase 5 audio and translation work; 50 after Phase 6 backgrounds; 53 after Phase 7 lookup optimization. The app job tests mock the renderer boundary and do not count as real video-quality evidence.
 - The storyboard unit tests cover structured named dialogue and scene warnings; S02 has unit-level evidence, but the script-understanding category remains incomplete.
 - `POST /cartoon/preview` returned HTTP 200 with one structured storyboard scene for a two-speaker script.
 - The same preview endpoint returned three characters and the Bedroom → Classroom → Bedroom sequence for the S14 fixture; the mother and teacher actions resolve to Priya, Ravi and Mr. Sharma as expected.

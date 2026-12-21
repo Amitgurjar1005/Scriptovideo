@@ -23,6 +23,7 @@ Options         : shirt= pants= skin= hair= voice= pitch=+10Hz rate=-10%
 """
 import argparse
 import asyncio
+from bisect import bisect_right
 import math
 import os
 import random
@@ -1782,6 +1783,7 @@ def staging_indoor():
 class Renderer:
     def __init__(self, plan, tl, W, H, bg_mode="drawn", progress=print):
         self.plan, self.tl, self.W, self.H = plan, tl, W, H
+        self._index_timeline()
         self.bg_mode, self.progress = bg_mode, progress
         self.anim = plan.get("anim") or anim_options("full", plan.get("style"))
         self.poem = plan.get("style") == "poem"
@@ -1821,6 +1823,20 @@ class Renderer:
         self.dancers = []
         if self.poem and self.anim.get("dancers"):
             self.dancers = self._pick_dancers()
+
+    def _index_timeline(self):
+        """Build per-scene lookup tables so frame rendering does not scan the whole story."""
+        self._scene_starts = [scene.get("start", 0.0) for scene in self.tl.get("scenes", [])]
+        self._card_segments = [segment for segment in self.tl.get("segs", []) if segment.get("card")]
+        self._segments_by_scene = {}
+        for segment in self.tl.get("segs", []):
+            if segment.get("card") or segment.get("sfx"):
+                continue
+            self._segments_by_scene.setdefault(segment["scene"], []).append(segment)
+        self._segment_starts_by_scene = {
+            scene: [segment["start"] for segment in segments]
+            for scene, segments in self._segments_by_scene.items()
+        }
 
     # ---------------------------------------------------------------- set-up
     def _pick_dancers(self):
@@ -2048,18 +2064,16 @@ class Renderer:
 
     # ---------------------------------------------------------------- camera
     def _scene_of(self, t):
-        si = 0
-        for i, sc in enumerate(self.tl["scenes"]):
-            if sc["start"] <= t:
-                si = i
-        return si
+        return max(0, bisect_right(self._scene_starts, t) - 1)
 
     def _seg_at(self, si, t):
-        seg = None
-        for s in self.tl["segs"]:
-            if s["scene"] == si and s["start"] <= t < s["until"] and not s.get("card") and not s.get("sfx"):
-                seg = s
-        return seg
+        segments = self._segments_by_scene.get(si, [])
+        starts = self._segment_starts_by_scene.get(si, [])
+        index = bisect_right(starts, t) - 1
+        if index < 0:
+            return None
+        segment = segments[index]
+        return segment if t < segment["until"] else None
 
     def cam(self, t):
         """(zoom, focus x, focus y) of the camera at time t - smooth, slow, eased between targets."""
@@ -2087,12 +2101,12 @@ class Renderer:
             if s is None or not s["speaker"] or s["speaker"] not in self.layout(si):
                 return 1.035, W / 2
             return 1.1, self.layout(si)[s["speaker"]]["x"]
-        segs = [s for s in self.tl["segs"] if s["scene"] == si and not s.get("sfx") and not s.get("card")
-                and s["start"] <= t]
-        if not segs:
+        segs = self._segments_by_scene.get(si, [])
+        index = bisect_right(self._segment_starts_by_scene.get(si, []), t) - 1
+        if index < 0:
             return z, fx, fy
-        cur = segs[-1]
-        prev = segs[-2] if len(segs) > 1 else None
+        cur = segs[index]
+        prev = segs[index - 1] if index > 0 else None
         z1, x1 = target(cur)
         z0, x0 = target(prev) if prev else (1.035, W / 2)
         e = _ease((t - cur["start"]) / 0.9)
@@ -2105,8 +2119,8 @@ class Renderer:
         import effects
         tl, W, H = self.tl, self.W, self.H
         # intro / outro cards cover the whole screen
-        for s in tl["segs"]:
-            if s.get("card") and s["start"] - (0.5 if s["card"] == "intro" else 0.0) <= t < s["until"] + 0.01:
+        for s in self._card_segments:
+            if s["start"] - (0.5 if s["card"] == "intro" else 0.0) <= t < s["until"] + 0.01:
                 img = self.card(s["card"], s["text"], t - s["start"] + 0.5)
                 f = 1.0
                 if s["card"] == "intro":
@@ -2718,6 +2732,7 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
                 on_progress(max(0.0, min(1.0, frac)), eta, stage)
             except Exception:
                 pass
+
     W, H = SIZES[size]
     progress("Reading the script...")
     report(0.01, "Reading the script")
