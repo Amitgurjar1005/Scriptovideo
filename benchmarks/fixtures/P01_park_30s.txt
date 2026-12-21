@@ -1,0 +1,11 @@
+character: RAVI, boy
+character: PRIYA, girl
+scene: park
+RAVI: This morning we will explore the park together.
+PRIYA: The green trees give us cool shade.
+RAVI: I can walk around the old oak slowly.
+PRIYA: Look at the tiny flowers beside the path.
+RAVI: We can listen to birds singing above us.
+PRIYA: The pond is calm and the water shines.
+RAVI: Let's wave to the gardener near the gate.
+PRIYA: We should leave the park cleaner than before.

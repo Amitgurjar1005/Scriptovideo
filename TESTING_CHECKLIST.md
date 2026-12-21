@@ -89,7 +89,7 @@ Measure subtitle timing errors, audio clipping, successful voice generation and 
 
 | ID | Test | Status |
 | --- | --- | --- |
-| R01 | 30-second video at 720p | [ ] Not run |
+| R01 | 30-second video at 720p | [x] Three cold and three warm renders completed at 31.96 seconds; medians recorded in the benchmark table below |
 | R02 | 1-minute video at 1080p | [ ] Not run |
 | R03 | 5-minute cartoon | [ ] Not run |
 | R04 | 10-minute cartoon | [ ] Not run |
@@ -104,7 +104,14 @@ For each render, record total rendering time, peak RAM, CPU and GPU utilization 
 
 | Case | Cache | Run | Time | Peak RAM | CPU/GPU | Size | Duration/resolution | Sync | Outcome | Notes |
 | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- | --- | --- |
-|  |  | 1 |  |  |  |  |  |  |  |  |
+| P01 | cold | 1 | 18.47 s | 574.1 MB | 19.08 s CPU | 1,120,670 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Live TTS, built-in park, SRT |
+| P01 | cold | 2 | 56.71 s | 572.3 MB | 18.65 s CPU | 1,118,829 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Live TTS/network variance |
+| P01 | cold | 3 | 13.47 s | 583.1 MB | 18.15 s CPU | 1,118,663 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Live TTS, built-in park, SRT |
+| P01 | warm | 1 | 7.86 s | 555.8 MB | 17.91 s CPU | 1,120,232 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Isolated cache primed before runs |
+| P01 | warm | 2 | 8.45 s | 553.9 MB | 18.09 s CPU | 1,120,232 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Isolated cache primed before runs |
+| P01 | warm | 3 | 8.08 s | 574.6 MB | 18.05 s CPU | 1,120,232 B | 31.96 s / 1280×720 | 8.3 ms | Passed | Isolated cache primed before runs |
+
+P01 medians: cold render 18.47 s and 574.1 MB peak RSS; warm render 8.08 s and 555.8 MB peak RSS. Warm runs were 56.2% faster than cold runs on this machine. TTS network variance made cold runs range from 13.47 to 56.71 s; this is not a main-vs-gpt-work comparison.
 
 Phase 7 synthetic renderer lookup check: 2,500 same-scene segments and 2,500 lookup times, three runs. Median segment lookup time fell from 0.3932 s before indexing to 0.001658 s after indexing (about 237× for this isolated lookup). This is not an end-to-end render speedup measurement.
 
@@ -149,7 +156,7 @@ These 15 additional scenarios come from the attached benchmark plan and do not c
 
 | ID | Resolution | Duration/scenario | Status |
 | --- | --- | --- | --- |
-| P01 | 720p | 30 seconds | [ ] Not run |
+| P01 | 720p | 30 seconds | [x] Three cold and three warm runs; measured duration 31.96 seconds |
 | P02 | 1080p | 60 seconds | [ ] Not run |
 | P03 | 720p | 5 minutes | [ ] Not run |
 | P04 | 1080p | 10 minutes | [ ] Not run |
@@ -205,6 +212,7 @@ The attachment supplied the category count but no six individual interface cases
 | Date | OS | Python | FFmpeg | FFprobe | Dependencies | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-20 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | Lock install, unit suite and app HTTP smoke checks passed; render benchmarks pending |
+| 2026-12-21 | Linux x86_64 | 3.14.4 | 8.0.1 | 8.0.1 | edge-tts 7.4.2, Pillow 13.0.0, NumPy 2.5.5 | 55 tests passed; P01 cold/warm render matrix completed; P02–P06 and Windows remain |
 
 ## Comparative baseline: S14 context story
 
