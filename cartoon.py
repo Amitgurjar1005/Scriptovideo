@@ -86,7 +86,8 @@ ACTIONS = ("wave", "jump", "point", "dance", "clap", "walk", "nod", "shake")
 BACKGROUNDS = ("park", "street", "parking", "city", "office", "home", "classroom", "night",
                "hospital", "shop", "kitchen", "restaurant", "village", "beach", "forest", "busstop", "bedroom")
 HEADER_KEYS = ("title", "language", "narrator", "character", "scene", "voice", "style", "music", "sfx", "stage")
-STAGE_ACTS = ("sleep", "lie", "wake", "sit", "stand", "enter", "exit", "walkto", "bend", "run", "walk", "write", "hold")
+STAGE_ACTS = ("sleep", "lie", "wake", "sit", "stand", "enter", "exit", "walkto", "bend", "run", "walk",
+              "write", "hold", "release", "drop", "plant", "water")
 OUTLINE = (45, 38, 45)
 
 
@@ -228,7 +229,7 @@ def parse(text):
                 i = acts[0]
                 who = " ".join(parts[:i]).upper()
                 tgt = " ".join(parts[i + 1:])
-                tgt = tgt.lower() if tgt.lower() in ("bed", "door", "chair", "desk", "board", "sofa", "bench") or \
+                tgt = tgt.lower() if tgt.lower() in ("bed", "door", "chair", "desk", "board", "sofa", "bench", "plant") or \
                     tgt.lower() in ("cup", "book", "phone", "ball", "bag", "flower", "pillow", "glass", "letter",
                                     "plate", "umbrella") else tgt.upper()
                 if who:
@@ -380,7 +381,7 @@ def _draw_held(d, P, ell, u, item, hand, side, accent, outline):
 
 
 def draw_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=0, side=1, legs=0, head_dy=0,
-                   pose="stand", lean=0.0, hold=None):
+                   pose="stand", lean=0.0, hold=None, character_style="vector"):
     """Return (RGBA sprite, anchor_x, anchor_y) - anchor is the point between the feet.
     arm: rest | point | think | reach | ("wave", angle) | ("clap", 0/1) | ("dance", -1/1) | ("write", 0..3)
          | ("tail", angle) for animals
@@ -389,7 +390,8 @@ def draw_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=0,
     hold: an object in the hand (cup, book, phone, ball, bag, flower, pillow, glass, letter, plate, umbrella)
     expr "sleep": eyes closed, calm mouth"""
     lean = int(round(lean / 3.0)) * 3
-    key = (c["name"], h_px, mouth, blink, expr, arm, look, side, legs, head_dy, pose, lean, hold)
+    key = (c["name"], h_px, mouth, blink, expr, arm, look, side, legs, head_dy, pose, lean, hold,
+           character_style)
     if key in _sprite_cache:
         return _sprite_cache[key]
     if c.get("ghost"):
@@ -398,8 +400,16 @@ def draw_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=0,
             _sprite_cache.clear()
         _sprite_cache[key] = result
         return result
-    if c.get("animal"):
+    if c.get("animal") and character_style != "cpu3d":
         result = _shade(draw_animal(c, h_px, mouth, blink, expr, arm, look, legs, head_dy))
+        if len(_sprite_cache) > 3000:
+            _sprite_cache.clear()
+        _sprite_cache[key] = result
+        return result
+    if character_style == "cpu3d":
+        import mesh3d
+        result = mesh3d.render_character(c, h_px, mouth, blink, expr, arm, look, side, legs, head_dy,
+                                         pose, lean, hold)
         if len(_sprite_cache) > 3000:
             _sprite_cache.clear()
         _sprite_cache[key] = result
@@ -641,14 +651,16 @@ def draw_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=0,
             pts = [shoulder, hand]
         elif acting and kind == "reach":          # reaching down / out to someone
             hand = (shoulder[0] + sx * L * 0.85, shoulder[1] + L * 0.55)
-            pts = [shoulder, (shoulder[0] + sx * L * 0.5, shoulder[1] + L * 0.3), hand]
+            elbow = (shoulder[0] + sx * L * 0.48, shoulder[1] + L * 0.12)
+            pts = _fabrik_2d(shoulder, hand, (L * 0.58, L * 0.58), elbow)
         elif acting and kind == "write":          # hand up at the board, small writing movements
             ph = arm[1]
             hand = (shoulder[0] + sx * L * (0.62 + 0.06 * (ph % 2)), shoulder[1] - L * (0.78 + 0.05 * (ph // 2)))
             pts = [shoulder, (shoulder[0] + sx * L * 0.55, shoulder[1] - L * 0.2), hand]
         elif acting and hold and kind == "rest":  # holding something in front
             hand = (sx * 4.5, sh_y + 12)
-            pts = [shoulder, (shoulder[0] + sx * 3, shoulder[1] + 11), hand]
+            elbow = (shoulder[0] + sx * 3, shoulder[1] + 11)
+            pts = _fabrik_2d(shoulder, hand, (L * 0.55, L * 0.55), elbow)
         elif acting and kind == "think":
             hand = (sx * 4, hy + hr - 1)
             elbow = (shoulder[0] + sx * 7, shoulder[1] + 13)
@@ -1108,10 +1120,24 @@ def _grad(d, W, y0, y1, top, bot):
 
 
 def _tree(d, x, base, s):
-    d.rectangle([x - 0.08 * s, base - s, x + 0.08 * s, base], fill=(120, 80, 45), outline=OUTLINE)
+    # Warm shaded trunk instead of a single flat rectangle.
+    d.rectangle([x - 0.08 * s, base - s, x + 0.08 * s, base], fill=(115, 76, 43), outline=OUTLINE)
+    d.rectangle([x - 0.07 * s, base - s, x - 0.015 * s, base], fill=(164, 111, 61))
+    d.rectangle([x + 0.035 * s, base - s, x + 0.075 * s, base], fill=(84, 56, 36))
     for dx, dy, r in ((0, -1.25, 0.5), (-0.35, -0.95, 0.4), (0.35, -0.95, 0.4), (0, -0.8, 0.38)):
-        d.ellipse([x + dx * s - r * s, base + dy * s - r * s, x + dx * s + r * s, base + dy * s + r * s],
-                  fill=(70, 160, 70), outline=(40, 110, 50), width=max(1, int(s * 0.02)))
+        cx, cy, rad = x + dx * s, base + dy * s, r * s
+        outline_w = max(1, int(s * 0.02))
+        d.ellipse([cx - rad, cy - rad, cx + rad, cy + rad],
+                  fill=(42, 112, 54), outline=(35, 82, 45), width=outline_w)
+        # Offset nested leaf masses simulate a broad soft key light and give
+        # each canopy a rounded, layered volume at the app's 2x render scale.
+        inset = 0.10 * rad
+        d.ellipse([cx - rad + inset, cy - rad + inset, cx + rad - inset, cy + rad - inset],
+                  fill=(67, 151, 69))
+        d.ellipse([cx - rad * 0.64, cy - rad * 0.80, cx + rad * 0.34, cy + rad * 0.13],
+                  fill=(91, 177, 79, 175))
+        d.arc([cx - rad * 0.83, cy - rad * 0.84, cx + rad * 0.84, cy + rad * 0.84],
+              205, 335, fill=(145, 206, 105, 190), width=max(1, int(s * 0.012)))
 
 
 def _buildings(d, W, ground, top_min, top_max, rng, lit=False, palette=None):
@@ -1172,14 +1198,39 @@ def make_background(name, W, H):
         _grad(d, W2, hz, H2, (110, 185, 85), (80, 150, 65))
         for x in (0.07, 0.28, 0.93):
             _tree(d, x * W2, hz + 0.08 * H2, 0.3 * H2)
-        d.rounded_rectangle([0.5 * W2, hz + 0.02 * H2, 0.68 * W2, hz + 0.05 * H2], radius=6, fill=(150, 100, 60),
-                            outline=OUTLINE, width=3)
+        bench_left, bench_right = 0.5 * W2, 0.68 * W2
+        bench_y = hz + 0.035 * H2
+        d.ellipse([bench_left - 0.01 * W2, bench_y + 0.075 * H2, bench_right + 0.02 * W2,
+                   bench_y + 0.105 * H2], fill=(40, 65, 42, 75))
+        d.rounded_rectangle([bench_left, bench_y, bench_right, bench_y + 0.034 * H2], radius=6,
+                            fill=(125, 76, 43), outline=(75, 48, 36), width=3)
+        d.line([(bench_left + 5, bench_y + 5), (bench_right - 5, bench_y + 5)],
+               fill=(202, 148, 86), width=max(2, int(0.006 * H2)))
+        d.line([(bench_left + 0.06 * W2, bench_y + 0.02 * H2), (bench_right - 0.05 * W2, bench_y + 0.022 * H2)],
+               fill=(93, 57, 38, 180), width=2)
         for x in (0.52, 0.66):
-            d.rectangle([x * W2, hz + 0.05 * H2, x * W2 + 10, hz + 0.1 * H2], fill=(90, 60, 40))
-        for _ in range(60):
-            x, y = rng.uniform(0, W2), rng.uniform(hz + 0.12 * H2, H2)
-            c = rng.choice([(255, 90, 110), (255, 220, 80), (250, 250, 250), (180, 120, 255)])
-            d.ellipse([x, y, x + 10, y + 10], fill=c)
+            d.polygon([(x * W2, bench_y + 0.025 * H2), (x * W2 + 11, bench_y + 0.025 * H2),
+                       (x * W2 + 5, bench_y + 0.095 * H2)], fill=(85, 55, 37), outline=(65, 46, 34))
+        # Short, varied strokes read as grass rather than the old confetti-like
+        # dots; small flower clusters add controlled colour across the lawn.
+        for _ in range(320):
+            gx, gy = rng.uniform(0, W2), rng.uniform(hz + 0.12 * H2, H2)
+            height = rng.uniform(4, 13) * SS
+            shade = rng.choice([(52, 124, 54, 125), (155, 192, 89, 145), (205, 210, 117, 105)])
+            d.line([(gx, gy), (gx - rng.uniform(1, 5) * SS, gy - height)],
+                   fill=shade, width=max(1, int(1.2 * SS)))
+        flower_cols = [(235, 113, 144), (245, 218, 116), (238, 236, 207), (184, 151, 219)]
+        for _ in range(26):
+            fx, fy = rng.uniform(0.03 * W2, 0.97 * W2), rng.uniform(hz + 0.18 * H2, H2)
+            radius = rng.uniform(2.2, 3.5) * SS
+            colour = rng.choice(flower_cols)
+            for angle in range(0, 360, 90):
+                a = math.radians(angle)
+                px, py = fx + math.cos(a) * radius * 0.72, fy + math.sin(a) * radius * 0.72
+                d.ellipse([px - radius * 0.55, py - radius * 0.55, px + radius * 0.55, py + radius * 0.55],
+                          fill=colour)
+            d.ellipse([fx - radius * 0.28, fy - radius * 0.28, fx + radius * 0.28, fy + radius * 0.28],
+                      fill=(245, 193, 67))
     elif name in ("street", "city"):
         hz = 0.55 * H2 if name == "street" else 0.66 * H2
         _grad(d, W2, 0, hz, sky_top, sky_bot)
@@ -1434,7 +1485,7 @@ def _voices(progress=print):
     raise RuntimeError("Could not load voices (internet needed): %s" % last)
 
 
-def _assign_voices(plan, progress):
+def _assign_voices(plan, progress, active_names=None):
     lang = plan["language"]
     voices = _voices(progress)
 
@@ -1448,7 +1499,9 @@ def _assign_voices(plan, progress):
         males = males or pool("en-US", "Male")
         females = females or pool("en-US", "Female")
     used, i_m, i_f = {}, 0, 0
-    for c in plan["characters"].values():
+    for name, c in plan["characters"].items():
+        if active_names is not None and name not in active_names:
+            continue
         auto = not c["voice"]
         if auto:
             if c["male"]:
@@ -1612,11 +1665,22 @@ def build_timeline(plan, W, H, workdir=None, progress=print, fake_audio=False):
                              "title": False, "sfx": ln["sfx"]})
                 continue
             parts = s2v.split_sentences(ln["text"], 130) if ln["text"] else [""]
+            # Keep an inferred plant/water gesture aligned to the sentence
+            # that actually names the action ("हाँ! रोज़ पानी देंगे...").
+            # Generic screenplay gestures without a matching verb stay on the
+            # first sentence, preserving the explicit cue semantics.
+            stage_parts = {}
+            for event in ln.get("stage") or []:
+                act = event.get("act")
+                pattern = (r"plant|sow|bury|बीज|बोते|बोया|बोई|रोप|लगाते|लगाया" if act == "plant" else
+                           r"water|पानी|जल|सिंच" if act == "water" else None)
+                index = next((i for i, part in enumerate(parts) if pattern and re.search(pattern, part, re.I)), 0)
+                stage_parts.setdefault(index, []).append(event)
             for k, part in enumerate(parts):
                 segs.append({"scene": si, "speaker": ln["speaker"], "text": part, "expr": ln["expr"],
                              "actions": ln["actions"] if k == 0 else [a for a in ln["actions"] if a not in
                                                                       ("jump", "walk", "clap")],
-                             "title": False, "stage": ln.get("stage") if k == 0 else None})
+                             "title": False, "stage": stage_parts.get(k)})
     outro = None
     if plan.get("outro"):
         outro = {"scene": len(plan["scenes"]) - 1, "speaker": None, "text": plan["outro"], "expr": None,
@@ -1624,7 +1688,8 @@ def build_timeline(plan, W, H, workdir=None, progress=print, fake_audio=False):
     allsegs = segs + ([outro] if outro else [])
     # --- audio
     if not fake_audio:
-        _assign_voices(plan, progress)
+        active_speakers = {segment["speaker"] for segment in allsegs if segment.get("speaker")}
+        _assign_voices(plan, progress, active_speakers)
         jobs = []
         for i, s in enumerate(allsegs):
             if s.get("sfx") or not re.search(r"[^\W_]", s["text"] or ""):
@@ -1776,6 +1841,35 @@ def _perspective(depth, height, floor):
     return scale, int(round(floor - depth * (floor - horizon)))
 
 
+def _fabrik_2d(root, target, lengths, elbow_hint, iterations=12):
+    """Two-bone FABRIK solve in character-local pixels; returns shoulder, elbow, hand."""
+    points = [tuple(map(float, root)), tuple(map(float, elbow_hint)), tuple(map(float, target))]
+    lengths = [max(1e-4, float(v)) for v in lengths]
+    root = points[0]
+    reach = sum(lengths)
+    delta = (points[2][0] - root[0], points[2][1] - root[1])
+    dist = math.hypot(*delta)
+    if dist >= reach:
+        ux, uy = ((delta[0] / dist, delta[1] / dist) if dist > 1e-9 else (1.0, 0.0))
+        return [root, (root[0] + ux * lengths[0], root[1] + uy * lengths[0]),
+                (root[0] + ux * reach, root[1] + uy * reach)]
+
+    for _ in range(max(1, int(iterations))):
+        points[2] = tuple(map(float, target))
+        for i in (1, 0):
+            dx, dy = points[i][0] - points[i + 1][0], points[i][1] - points[i + 1][1]
+            d = max(1e-9, math.hypot(dx, dy))
+            points[i] = (points[i + 1][0] + dx * lengths[i] / d,
+                         points[i + 1][1] + dy * lengths[i] / d)
+        points[0] = root
+        for i in (0, 1):
+            dx, dy = points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]
+            d = max(1e-9, math.hypot(dx, dy))
+            points[i + 1] = (points[i][0] + dx * lengths[i] / d,
+                             points[i][1] + dy * lengths[i] / d)
+    return points
+
+
 def scenery_is_ai(mode):
     try:
         import scenery
@@ -1789,8 +1883,10 @@ def staging_indoor():
 
 
 class Renderer:
-    def __init__(self, plan, tl, W, H, bg_mode="drawn", progress=print):
+    def __init__(self, plan, tl, W, H, bg_mode="drawn", progress=print, character_style="vector"):
         self.plan, self.tl, self.W, self.H = plan, tl, W, H
+        self.character_style = "cpu3d" if character_style == "cpu3d" else "vector"
+        bg_mode = effective_background_mode(bg_mode, self.character_style)
         self._index_timeline()
         self.bg_mode, self.progress = bg_mode, progress
         self.anim = plan.get("anim") or anim_options("full", plan.get("style"))
@@ -1807,6 +1903,7 @@ class Renderer:
         self.lights = {}                  # scene -> light of its background (for matching characters)
         self.stages = {}                  # scene -> staging.SceneStage (props, depth, poses) or None
         self.graded = {}                  # (sprite id, scene) -> sprite in the scene's light
+        self.secondary = {}                # deterministic CPU Verlet samples: tail chain by scene / speed
         self.black = Image.new("RGB", (W, H), (0, 0, 0))
         self.white = Image.new("RGB", (W, H), (255, 252, 245))
         self.logo = None
@@ -1866,8 +1963,10 @@ class Renderer:
             import scenery
             sc = self.tl["scenes"][si]
             st = self.stage(si)
+            animals = {c.get("type") for c in self.plan["characters"].values() if c.get("animal")}
+            sc = dict(sc, animal_entities=sorted(animals))
             if st is not None:                    # the app draws these itself: keep them out of the picture
-                sc = dict(sc, stage_props=list(st.props))
+                sc["stage_props"] = list(st.props)
             img, clouds = scenery.scene_background(sc, self.W, self.H, self.bg_mode, self.progress)
             if LOOK3D and not img.info.get("ai"):
                 try:
@@ -1929,6 +2028,24 @@ class Renderer:
             self.layouts[si] = pos
         return self.layouts[si]
 
+    def _tail_secondary(self, c, scene_start, t, speed):
+        """Damped Verlet follow-through for animal tails, cached by frame for random-access rendering."""
+        key = (c["name"], float(scene_start), float(speed))
+        samples = self.secondary.setdefault(key, [25.0 * math.sin(scene_start * speed + c["phase"])])
+        frame = max(0.0, (t - scene_start) * FPS)
+        index = int(frame)
+        dt = 1.0 / FPS
+        omega_sq = 72.0
+        while len(samples) <= index + 1:
+            i = len(samples) - 1
+            current = samples[-1]
+            previous = samples[-2] if len(samples) > 1 else current
+            target = 25.0 * math.sin((scene_start + (i + 1) * dt) * speed + c["phase"])
+            nxt = current + 0.84 * (current - previous) + (target - current) * omega_sq * dt * dt
+            samples.append(max(-38.0, min(38.0, nxt)))
+        mix = frame - index
+        return samples[index] * (1.0 - mix) + samples[index + 1] * mix
+
     def stage(self, si):
         """The scene's stage when its script has actions (sleep, sit, enter, walk to ...), else None."""
         if si not in self.stages:
@@ -1941,6 +2058,22 @@ class Renderer:
                         step = min(1.2, sg.get("dur", 2.0) / max(1, n_))
                         for i_, e in enumerate(sg["stage"]):     # in the order the sentence tells them
                             events.append(dict(e, t=sg["start"] + i_ * step, dur=sg.get("dur", 2.0)))
+                # Carryable animals persist into later scenes. Recreate the
+                # hold state at each scene boundary until a release/drop cue.
+                carried = {}
+                for sg in self.tl["segs"]:
+                    if sg["scene"] >= si:
+                        break
+                    for event in sg.get("stage") or []:
+                        target = event.get("target")
+                        if event.get("act") == "hold" and target in self.plan["characters"] and \
+                                self.plan["characters"][target].get("animal"):
+                            carried[event["who"]] = target
+                        elif event.get("act") in ("drop", "release", "put"):
+                            carried.pop(event["who"], None)
+                scene_start = self.tl["scenes"][si]["start"]
+                for who, target in carried.items():
+                    events.append({"who": who, "act": "hold", "target": target, "t": scene_start, "dur": 0.0})
                 if events and os.environ.get("S2V_NO_STAGING", "") not in ("1", "yes", "true"):
                     import staging
                     sc = self.tl["scenes"][si]
@@ -2175,6 +2308,8 @@ class Renderer:
             sst = st.state(name, t) if (st is not None and st.controls(name)) else None
             if sst is not None and sst["hidden"]:
                 continue
+            if c.get("animal") and st is not None and st.is_held(name, t):
+                continue
             blink = ((t + c["phase"]) % (3.6 + c["phase"] * 0.2)) < 0.12
             expr, arm, mouth, yoff = None, "rest", 0, 0.0
             look, legs, head_dy = 0, 0, 0
@@ -2252,10 +2387,12 @@ class Renderer:
                     if kind:
                         fx_list.append((kind, name, lt))
             if c.get("animal"):
-                speed = 9 if (name == speaker or expr in ("happy", "laugh")) else 3
-                arm = ("tail", int(round(25 * math.sin(t * speed + c["phase"]) / 10.0) * 10))
+                # Keep one continuous spring target so speech-state changes cannot reset the tail.
+                speed = 4.2
+                arm = ("tail", int(round(self._tail_secondary(c, sc["start"], t, speed) / 10.0) * 10))
             if sst is None:
-                sprite, ax, ay = draw_character(c, h, mouth, blink, expr, arm, look, p["side"], legs, head_dy)
+                sprite, ax, ay = draw_character(c, h, mouth, blink, expr, arm, look, p["side"], legs, head_dy,
+                                                character_style=self.character_style)
                 px, py = int(x - ax), int(person_floor - ay + yoff)
                 if LOOK3D:
                     self._ground_shadow(img, x, person_floor, sprite.width * (0.7 if c.get("ghost") else 1),
@@ -2283,10 +2420,27 @@ class Renderer:
             if sst["sleeping"]:
                 expr, mouth, blink = "sleep", 0, True
                 head_dy = 0
-            pose = sst["pose"] if sst["pose"] == "sit" else "stand"
+            pose = sst["pose"] if sst["pose"] in ("sit", "plant", "water") else "stand"
             side_ = (1 if (sst["look"] or p["side"]) > 0 else -1) if sst["arm"] else p["side"]
+            held_name = sst["hold"] if sst["hold"] in self.plan["characters"] and \
+                self.plan["characters"][sst["hold"]].get("animal") else None
+            if held_name and self.character_style == "cpu3d":
+                arm = "carry"
             sprite, ax, ay = draw_character(c, h, mouth, blink, expr, arm, look, side_, legs, head_dy,
-                                            pose=pose, lean=sst["lean"], hold=sst["hold"])
+                                            pose=pose, lean=sst["lean"], hold=None if held_name else sst["hold"],
+                                            character_style=self.character_style)
+            if held_name and self.character_style == "cpu3d":
+                pet = self.plan["characters"][held_name]
+                pet_h = max(42, int(h * 0.30))
+                pet_sprite, _, _ = draw_character(pet, pet_h, blink=False, arm=("tail", int(t * 90) % 40 - 20),
+                                                  character_style=self.character_style)
+                pet_x = max(0, (sprite.width - pet_sprite.width) // 2)
+                pet_y = max(0, min(sprite.height - pet_sprite.height,
+                                   int(sprite.height * (0.39 if h >= 100 else 0.35))))
+                sprite.alpha_composite(pet_sprite, (pet_x, pet_y))
+                import mesh3d
+                mesh3d.draw_cradle_hands(sprite, c["skin"],
+                                         (pet_x, pet_y, pet_sprite.width, pet_sprite.height))
             hip = staging.hip_y(c, h)
             hx_, hy_ = None, None
             if sst["prop"] == "bed" and "bed" in st.props:
@@ -2344,13 +2498,18 @@ class Renderer:
                     arm = ("dance", (1 if ph else -1) * (1 if i == 0 else -1))
                 blink = ((t + i) % 3.3) < 0.12
                 sprite, ax, ay = draw_character(c, h, 0, blink, "happy", arm, 0, 1 if i == 0 else -1,
-                                                (1 if ph else -1) if not c.get("animal") else 0, 0)
+                                                (1 if ph else -1) if not c.get("animal") else 0, 0,
+                                                character_style=self.character_style)
                 sprite = self.graded_sprite(sprite, si)
                 img.paste(sprite, (int(x - ax), int(floor - ay - bob)), sprite)
         # teaching pictures
         if tl.get("edu"):
             import edu
             ev = [e for e in tl["edu"] if e["scene"] == si]
+            animal_types = {c.get("type") for c in self.plan["characters"].values() if c.get("animal")}
+            # A story animal has a persistent character sprite; suppress the
+            # educational sticker for that noun so it cannot replace the pet.
+            ev = [e for e in ev if not (e.get("kind") == "object" and e.get("name") in animal_types)]
             if ev:
                 self._safe(edu.draw_events, img, ev, t, W, H, crowded=bool(pos))
         self._safe(front.draw, img, t)
@@ -2609,9 +2768,17 @@ def _setup_plan(text, notes, anim="full", cast=None, logo=None, intro=None, outr
     return plan
 
 
+def effective_background_mode(bg_mode, character_style):
+    """CPU3D renders use deterministic built-in scenery, never remote image generation."""
+    if character_style == "cpu3d" and str(bg_mode or "").startswith("ai"):
+        return "drawn"
+    return bg_mode
+
+
 def preview(script_text, size="720p", path=None, video_lang="auto", bg_mode="drawn", kind="auto", anim="full",
-            cast=None, logo=None):
+            cast=None, logo=None, character_style="vector"):
     """Quick still image of the first dialogue line (no voices needed)."""
+    bg_mode = effective_background_mode(bg_mode, character_style)
     W, H = SIZES[size]
     text, notes, locale = prepare(script_text, video_lang, progress=lambda *_: None, kind=kind)
     plan = _setup_plan(text, notes, anim, cast, logo)
@@ -2619,7 +2786,7 @@ def preview(script_text, size="720p", path=None, video_lang="auto", bg_mode="dra
         plan["language"] = locale
     plan["understood"] = text
     tl = build_timeline(plan, W, H, fake_audio=True, progress=lambda *_: None)
-    r = Renderer(plan, tl, W, H, bg_mode, progress=lambda *_: None)
+    r = Renderer(plan, tl, W, H, bg_mode, progress=lambda *_: None, character_style=character_style)
     seg = next((s for s in tl["segs"] if s["speaker"] or s.get("poem_lines")), tl["segs"][0])
     tt = max(seg["start"] + 0.3, tl["scenes"][seg["scene"]]["start"] + ENTER_TIME + 0.05)
     img = r.frame(min(tt, seg["until"] - 0.01), preview_mouth=2)
@@ -2739,7 +2906,7 @@ def _render_frame(i):
 
 def build_cartoon(script_text, output, size="720p", language=None, progress=print, keep_temp=False,
                   bg_mode="drawn", kind="auto", music="auto", anim="full", cast=None, logo=None, intro=None,
-                  outro=None, srt=True, on_progress=None, workers=None, cancel_check=None):
+                  outro=None, srt=True, on_progress=None, workers=None, cancel_check=None, character_style="vector"):
     """Make the MP4. on_progress(fraction 0..1, seconds left or None, stage) is called as work goes on."""
     def check_cancel():
         if cancel_check and cancel_check():
@@ -2748,6 +2915,9 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
     global _RENDER
     if not shutil.which("ffmpeg"):
         raise RuntimeError("ffmpeg is not installed")
+    if bg_mode != effective_background_mode(bg_mode, character_style):
+        progress("CPU3D mode uses built-in CPU backgrounds; remote image generation is disabled.")
+        bg_mode = effective_background_mode(bg_mode, character_style)
     t_start = time.time()
 
     def report(frac, stage, eta=None):
@@ -2783,7 +2953,10 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
         report(0.05, "Recording the voices")
         tl = build_timeline(plan, W, H, workdir, progress)
         check_cancel()
+        active_speakers = {segment.get("speaker") for segment in tl["segs"] if segment.get("speaker")}
         for n, c in plan["characters"].items():
+            if n not in active_speakers:
+                continue
             progress("  %s speaks with %s (pitch %s)" % (n, c["voice"], c["pitch"]))
         report(0.25, "Mixing music and sound effects")
         total = tl["total"]
@@ -2807,7 +2980,7 @@ def build_cartoon(script_text, output, size="720p", language=None, progress=prin
             report(0.3, "Waiting for the AI backgrounds")
             fetcher.join()
         report(0.33, "Preparing backgrounds")
-        r = Renderer(plan, tl, W, H, bg_mode, progress)
+        r = Renderer(plan, tl, W, H, bg_mode, progress, character_style=character_style)
         r.prepare_backgrounds()
         check_cancel()
         n_workers = workers if workers is not None else max(1, min(6, (os.cpu_count() or 2) - 1))
@@ -2938,6 +3111,8 @@ def main():
     p.add_argument("--no-music", action="store_true", help="no background music")
     p.add_argument("-a", "--animation", choices=ANIM_LEVELS, default="full",
                    help="full (camera, effects, teaching pictures), gentle, or simple")
+    p.add_argument("--character-style", choices=("vector", "cpu3d"), default="vector",
+                   help="vector = current shaded drawings, cpu3d = experimental low-poly software render")
     p.add_argument("--logo", help="a logo picture shown in the corner and on the intro/outro cards")
     p.add_argument("--intro", help="intro card text, e.g. 'Presented by ParkSmart'")
     p.add_argument("--outro", help="outro card text, e.g. 'Visit example.com'")
@@ -2962,7 +3137,7 @@ def main():
                     text = f.read()
                 build_cartoon(text, os.path.join(odir, base + ".mp4"), a.size, a.language, bg_mode=a.background,
                               kind=kind, music=music, anim=a.animation, logo=a.logo, intro=a.intro, outro=a.outro,
-                              srt=not a.no_srt, workers=a.workers)
+                              srt=not a.no_srt, workers=a.workers, character_style=a.character_style)
                 ok += 1
             except Exception as e:
                 print("  FAILED: %s" % e)
@@ -2975,13 +3150,14 @@ def main():
     if a.preview:
         out = a.output or os.path.join(outdir, base + "_preview.png")
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        img, plan = preview(text, a.size, out, a.language, a.background, kind, a.animation, logo=a.logo)
+        img, plan = preview(text, a.size, out, a.language, a.background, kind, a.animation, logo=a.logo,
+                            character_style=a.character_style)
         print(plan["understood"])
         print("Preview saved:", out)
         return
     build_cartoon(text, a.output or os.path.join(outdir, base + "_cartoon.mp4"), a.size, a.language,
                   bg_mode=a.background, kind=kind, music=music, anim=a.animation, logo=a.logo, intro=a.intro,
-                  outro=a.outro, srt=not a.no_srt, workers=a.workers)
+                  outro=a.outro, srt=not a.no_srt, workers=a.workers, character_style=a.character_style)
 
 
 if __name__ == "__main__":

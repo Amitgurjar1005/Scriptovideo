@@ -277,8 +277,8 @@ New module `staging.py`: a small 2.5D stage per scene, driven only by what the s
   "walks through the village", "holds a cup of tea". he/she/him/her are worked out from the cast;
   "I'm awake" from a sleeper wakes them up. They become lines like `stage: GOLU sleep bed`,
   `stage: MOTHER walkto GOLU` - you can also write these yourself (sleep, lie, wake, sit, stand, enter, exit,
-  walkto, bend, run, walk, write, hold + a target: bed, door, chair, desk, board, sofa, bench, a name, or an item
-  cup/book/phone/ball/bag/flower/pillow/glass/letter/plate/umbrella). Stage lines are never translated.
+  walkto, bend, run, walk, write, hold, plant, water + a target: bed, door, chair, desk, board, sofa, bench, plant,
+  a name, or an item cup/book/phone/ball/bag/flower/pillow/glass/letter/plate/umbrella). Stage lines are never translated.
 - **Set pieces drawn by the app** (bed with pillow and blanket, door that opens, chair, desk, blackboard with
   chalk writing, sofa, bench), shaded and lit like the rest. On the drawn classroom / living room / park the
   app's board / sofa / bench sits exactly over the picture's own one. AI pictures are asked to leave those out.
@@ -287,6 +287,25 @@ New module `staging.py`: a small 2.5D stage per scene, driven only by what the s
 - **Group perspective**: when staging is active, characters are placed on a shallow arc: the middle of a group
   stands slightly closer to camera and people at the sides recede. The same base depth is kept when their action
   starts, so scale and ground height follow the scene instead of popping to a flat row.
+- **CPU motion refinements**: staged walks and runs follow arc-length-mapped centripetal Catmull-Rom segments;
+  drawn reaching and
+  holding arms use a two-bone FABRIK solve in character-local 2D coordinates; animal tails use a cached, damped
+  Verlet spring so frame rendering stays deterministic even when requested out of order.
+- **Seed planting**: Hindi and English dialogue verbs can stage a character planting or watering a seed; a CPU-drawn
+  soil patch, watering drops, and growing seedling follow those actions. Group wording such as “दोनों” and first
+  person plural planting/watering cues stage both recent participants; gestures are assigned to the spoken sentence
+  that contains the action word, and characters keep separate sides of a shared plant. Explicit stage lines are
+  deduplicated.
+- **Experimental mesh style**: `character_style="cpu3d"` (API/CLI/UI) renders human characters as reusable low-poly
+  ellipsoid/capsule meshes and dogs/cats as rounded creature meshes with a CPU triangle rasterizer, z-buffer, and
+  toon Lambert light ramp. Human hair silhouettes, expressive brows, shirt details, and action-arm FABRIK poses are
+  supported. Unnamed pets mentioned in a story become persistent animal cast members; pickup actions attach them to
+  the carrier and the carry state follows them across later scenes. Hand and finger geometry is rendered on CPU.
+  CPU3D mode forces built-in, location-grounded backgrounds and suppresses animal stickers when the matching sprite
+  is on stage. The drawn park also uses shaded tree canopies, a lit bench, grass strokes, and smaller flower clusters.
+  It is deterministic
+  and opt-in; vector remains the default while geometry, performance, and appearance are evaluated. This is a
+  volumetric prototype and does not yet provide film-quality models or textures.
 - **Real poses**: sitting (bent legs, hands on lap), lying (head on the pillow, legs under the blanket, closed eyes,
   floating "z Z z"), sitting up in bed, bending over to someone with a reaching arm, writing at the board,
   running (bigger steps, leaning forward), holding things. The upper body bends at the hips.
@@ -296,7 +315,7 @@ New module `staging.py`: a small 2.5D stage per scene, driven only by what the s
 - "near the road" / "beside the shop" no longer moves the story to a new place.
 - Scripted actions use the 2.5D stage; all scenes also use the same CPU-only shallow group perspective.
   Turn action staging off: `S2V_NO_STAGING=1`.
-- Limits: actions are understood from English wording (scripts written in Hindi still get the old layout);
+- Limits: most action verbs are understood from English wording; Hindi planting and watering are supported;
   front-facing 2D characters (no turning around / 3D); one bed / board / sofa per scene.
 - Copy of the files after this change: `.backup/after-staging/` (cartoon.py from just before it:
   `.backup/before-sync/cartoon_after_sync.py`).

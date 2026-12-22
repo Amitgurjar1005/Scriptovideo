@@ -19,6 +19,9 @@ with patch.dict(sys.modules, {"cartoon": fake_cartoon, "script2video": fake_scri
 
 
 class RenderJobTests(unittest.TestCase):
+    def test_cpu3d_render_uses_local_background_mode(self):
+        self.assertEqual(app._bg({"background": "ai", "character_style": "cpu3d"}), "drawn")
+
     def test_render_is_published_after_success_with_unique_name(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(app, "OUT_DIR", folder):
             def build_video(script, output, **kwargs):

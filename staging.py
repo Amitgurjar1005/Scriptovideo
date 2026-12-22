@@ -16,16 +16,18 @@ A scene gets a small 2.5D stage:
         run / walk    - runs or walks across the place
         write         - writes on the blackboard (chalk lines appear)
         hold X        - holds a cup, book, phone, ball, bag, flower, pillow, glass, letter, plate, umbrella
+        plant / water - bends to a soil patch; a seedling grows after planting and watering
 Nothing here knows any story: it only follows the actions in the script.
 """
 import math
+from bisect import bisect_right
 
 from PIL import Image, ImageDraw, ImageFilter
 
 OUTLINE = (45, 38, 45)
 SS = 2
 HORIZON = 0.68           # where the floor meets the back wall (fraction of the height) for depth
-PROP_WORDS = ("bed", "door", "chair", "desk", "board", "sofa", "bench")
+PROP_WORDS = ("bed", "door", "chair", "desk", "board", "sofa", "bench", "plant")
 HOLDABLE = ("cup", "book", "phone", "ball", "bag", "flower", "pillow", "glass", "letter", "plate", "umbrella")
 # drawn (non-AI) backgrounds that already show one of the set pieces: put ours exactly over it, so there is
 # one board / sofa / bench (x and width as a fraction of the width, z = depth)
@@ -47,6 +49,55 @@ def scale_at(z):
     return 1.0 - 0.42 * z
 
 
+def centripetal_catmull_rom(p0, p1, p2, p3, u, alpha=0.5):
+    """Evaluate one non-uniform Catmull-Rom segment (centripetal knots by default)."""
+    u = max(0.0, min(1.0, float(u)))
+
+    def interval(a, b):
+        return max(1e-4, math.hypot(b[0] - a[0], (b[1] - a[1]) * 0.35) ** alpha)
+
+    t0 = 0.0
+    t1 = t0 + interval(p0, p1)
+    t2 = t1 + interval(p1, p2)
+    t3 = t2 + interval(p2, p3)
+    t = t1 + (t2 - t1) * u
+
+    def add(a, b, wa, wb):
+        return tuple(wa * a[i] + wb * b[i] for i in range(2))
+
+    a1 = add(p0, p1, (t1 - t) / (t1 - t0), (t - t0) / (t1 - t0))
+    a2 = add(p1, p2, (t2 - t) / (t2 - t1), (t - t1) / (t2 - t1))
+    a3 = add(p2, p3, (t3 - t) / (t3 - t2), (t - t2) / (t3 - t2))
+    b1 = add(a1, a2, (t2 - t) / (t2 - t0), (t - t0) / (t2 - t0))
+    b2 = add(a2, a3, (t3 - t) / (t3 - t1), (t - t1) / (t3 - t1))
+    return add(b1, b2, (t2 - t) / (t2 - t1), (t - t1) / (t2 - t1))
+
+
+def centripetal_arc_table(p0, p1, p2, p3, samples=32):
+    """Sample cumulative distance for an approximately constant-speed spline traversal."""
+    us = [i / float(max(2, samples)) for i in range(max(2, samples) + 1)]
+    points = [centripetal_catmull_rom(p0, p1, p2, p3, u) for u in us]
+    distances = [0.0]
+    for a, b in zip(points, points[1:]):
+        distances.append(distances[-1] + math.hypot(b[0] - a[0], (b[1] - a[1]) * 0.35))
+    return us, distances
+
+
+def arc_length_parameter(table, fraction):
+    """Map linear time fraction to spline parameter using its cumulative-distance table."""
+    us, distances = table
+    fraction = max(0.0, min(1.0, float(fraction)))
+    total = distances[-1]
+    if total <= 1e-9:
+        return fraction
+    target = total * fraction
+    hi = min(len(distances) - 1, bisect_right(distances, target))
+    lo = max(0, hi - 1)
+    span = distances[hi] - distances[lo]
+    mix = 0.0 if span <= 1e-9 else (target - distances[lo]) / span
+    return us[lo] + (us[hi] - us[lo]) * mix
+
+
 # =========================================================================== props
 class Prop:
     def __init__(self, kind, x, z, size, stage):
@@ -55,6 +106,8 @@ class Prop:
         self.user = None                 # who sleeps / sits / writes here
         self.open_t = []                 # door: times it opens
         self.write = []                  # board: (t0, t1) writing
+        self.planted_at = None
+        self.watered_at = []
         self._cache = {}
 
     # geometry in screen pixels --------------------------------------------
@@ -90,6 +143,8 @@ class Prop:
         W = self.stage.W
         if self.kind == "door":
             return self.x, self.z
+        if self.kind == "plant":
+            return self.x, self.z
         if self.kind == "board":
             half = W * self.anchor["w"] / 2 if self.anchor else self.ref() * 0.58
             return min(W * 0.92, self.x + half * 0.55), min(0.95, self.z - 0.14)
@@ -101,6 +156,8 @@ class Prop:
     # drawing ----------------------------------------------------------------
     def layers(self, t):
         """[(depth, image, x, y)] - back parts sort just behind the user, front parts just in front."""
+        if self.kind == "plant":
+            return self._plant(t)
         if self.kind == "bed":
             return self._bed()
         if self.kind == "door":
@@ -114,6 +171,59 @@ class Prop:
         if self.kind in ("sofa", "bench"):
             return self._sofa()
         return []
+
+    def _plant(self, t):
+        """Small offline soil/seedling prop that grows after script plant and water actions."""
+        if self.planted_at is None or t < self.planted_at:
+            return []
+        r = max(12.0, self.stage.H * 0.075 * self.s * self.size)
+        elapsed = max(0.0, t - self.planted_at)
+        waters = [wt for wt in self.watered_at if wt <= t]
+        time_part = min(0.72, elapsed / max(8.0, (self.stage.end - self.planted_at) * 0.85) * 0.72)
+        growth = min(1.0, 0.16 + time_part + min(0.30, len(waters) * 0.14))
+        wet = bool(waters and t - waters[-1] < 1.3)
+        key = ("plant", round(growth * 20), wet, int(t * 7) % 5 if wet else 0)
+        if key not in self._cache:
+            w, h = r * 1.8, r * 1.35
+            img, d = self._canvas(w + 4, h + 4)
+            cx, floor = w / 2 + 2, h - r * 0.18
+            # soil clump and a little seed mound
+            d.ellipse([(cx - r * 0.70) * SS, (floor - r * 0.25) * SS,
+                       (cx + r * 0.70) * SS, (floor + r * 0.12) * SS],
+                      fill=(112, 73, 48), outline=(71, 51, 39), width=max(1, int(r * 0.035 * SS)))
+            d.ellipse([(cx - r * 0.20) * SS, (floor - r * 0.23) * SS,
+                       (cx + r * 0.20) * SS, (floor - r * 0.02) * SS], fill=(161, 111, 70))
+            stem_h = r * (0.10 + 0.78 * growth)
+            stem_x, stem_y = cx, floor - r * 0.10
+            tip_y = stem_y - stem_h
+            d.line([(stem_x * SS, stem_y * SS), ((stem_x + r * 0.04) * SS, tip_y * SS)],
+                   fill=(48, 117, 57), width=max(2, int(r * 0.075 * SS)))
+            for frac, side in ((0.48, -1), (0.72, 1)):
+                if growth > frac * 0.60:
+                    ly = stem_y - stem_h * frac
+                    leaf = [(stem_x * SS, ly * SS), ((stem_x + side * r * 0.46) * SS, (ly - r * 0.13) * SS),
+                            ((stem_x + side * r * 0.12) * SS, (ly - r * 0.32) * SS)]
+                    d.polygon(leaf, fill=(75, 165, 70), outline=(38, 104, 48))
+                    d.line([leaf[0], leaf[2]], fill=(44, 126, 57), width=max(1, int(r * 0.025 * SS)))
+            if growth > 0.82:
+                fx, fy = stem_x + r * 0.04, tip_y - r * 0.10
+                for a in range(0, 360, 72):
+                    rr = math.radians(a)
+                    ex, ey = (fx + math.cos(rr) * r * 0.13) * SS, (fy + math.sin(rr) * r * 0.13) * SS
+                    d.ellipse([ex - r * 0.07 * SS, ey - r * 0.07 * SS, ex + r * 0.07 * SS, ey + r * 0.07 * SS],
+                              fill=(245, 142, 176), outline=(165, 70, 104))
+                d.ellipse([(fx - r * 0.06) * SS, (fy - r * 0.06) * SS,
+                           (fx + r * 0.06) * SS, (fy + r * 0.06) * SS], fill=(250, 208, 60))
+            if wet:
+                phase = (int(t * 7) % 5) * 0.12
+                for i in range(3):
+                    dx = (i - 1) * r * 0.18
+                    yy = tip_y + r * (0.20 + phase + i * 0.10)
+                    d.ellipse([(cx + dx - r * 0.035) * SS, yy * SS,
+                               (cx + dx + r * 0.035) * SS, (yy + r * 0.09) * SS], fill=(95, 190, 245))
+            self._cache[key] = self._finish(self._small(img))
+        img = self._cache[key]
+        return [(self.z - 0.01, img, int(self.x - img.width / 2), int(self.feet - img.height))]
 
     def _finish(self, img):
         try:
@@ -350,6 +460,7 @@ class SceneStage:
         self.chair_color = (70, 150, 200)
         self.sofa_color = (200, 90, 90)
         self.tracks = {}                     # name -> list of keyframes
+        self.curve_cache = {}                # movement segment -> arc-length lookup table
         self.hold = {}                       # name -> [(t, item)]
         self.zzz = {}                        # name -> [(t0, t1)] sleeping
         self._build(events)
@@ -372,6 +483,8 @@ class SceneStage:
                             ("chair" if self.indoor else "bench"))
             if act == "write" or tg == "board":
                 need.append("board")
+            if act in ("plant", "water"):
+                need.append("plant")
             if tg in ("chair", "desk", "sofa", "bench", "door"):
                 need.append(tg)
         if "desk" in need:
@@ -393,6 +506,8 @@ class SceneStage:
             self.props["bed"] = Prop("bed", W * 0.34, 0.30, sizes.get("bed", 1.0), self)
         if "board" in need:
             self.props["board"] = Prop("board", W * 0.24, 0.92, 1.0, self)
+        if "plant" in need:
+            self.props["plant"] = Prop("plant", W * 0.50, 0.16, 1.0, self)
         if "door" in need:
             self.props["door"] = Prop("door", W * 0.86, 0.80, 1.0, self)
         if "sofa" in need:
@@ -439,6 +554,8 @@ class SceneStage:
             elif p.kind in ("chair", "desk", "sofa", "bench"):
                 half = p.ref() * 0.35
                 blocked.append((p.x - half, p.x + half))
+            elif p.kind == "plant":
+                blocked.append((p.x - W * 0.08, p.x + W * 0.08))
         xs = [W * (0.07 + 0.86 * i / 60.0) for i in range(61)]
         free = [x for x in xs if not any(a <= x <= b for a, b in blocked)] or xs
         out = {}
@@ -626,6 +743,27 @@ class SceneStage:
                                    z1=kf[-1]["z1"]))
                     kf.append(dict(t=at + dur, dur=0, pose="stand", x0=kf[-1]["x1"], z0=kf[-1]["z1"],
                                    x1=kf[-1]["x1"], z1=kf[-1]["z1"]))
+            elif act in ("plant", "water") and "plant" in self.props:
+                at = get_up(t)
+                plant = self.props["plant"]
+                # Keep each person on their original side of the shared prop.
+                # Recomputing from the moving position makes two characters
+                # swap sides on later planting/watering events and collide.
+                home_x = self.base.get(nm, {}).get("x", cur[0])
+                side = -1.0 if home_x <= plant.x else 1.0
+                # Leave enough shoulder room for two full-size cartoon sprites
+                # to work at the same plant without merging into one figure.
+                spot = (plant.x + side * self.W * 0.10, max(0.0, plant.z - 0.02))
+                at = move(spot, at=at)
+                if act == "plant" and plant.planted_at is None:
+                    plant.planted_at = at + 0.35
+                elif act == "water":
+                    plant.watered_at.append(at + 0.45)
+                dur = 1.8
+                kf.append(dict(t=at, dur=dur, pose=act, x0=spot[0], z0=spot[1],
+                               x1=spot[0], z1=spot[1], target="plant"))
+                kf.append(dict(t=at + dur, dur=0, pose="stand", x0=spot[0], z0=spot[1],
+                               x1=spot[0], z1=spot[1]))
             elif act in ("run", "walk"):
                 at = get_up(t)
                 speed = RUN_SPEED if act == "run" else WALK_SPEED
@@ -649,8 +787,11 @@ class SceneStage:
                     # then back to where they were: the turning points (14% / 86%) are where the people at
                     # the ends of the row stand, so stopping there would leave the runner hidden behind them
                     move(start, speed=speed, kind=act, at=end)
-            elif act == "hold" and tg in HOLDABLE:
+            elif act == "hold" and (tg in HOLDABLE or
+                                     (tg in self.chars and self.chars[tg].get("animal"))):
                 self.hold.setdefault(nm, []).append((t, tg))
+            elif act == "release":
+                self.hold.setdefault(nm, []).append((t, None))
         # sleeping time (for the Zzz)
         for i, k in enumerate(kf):
             if k["pose"] == "lie":
@@ -680,6 +821,29 @@ class SceneStage:
             return (base.get("x", self.W / 2), base.get("z", 0.0))
         p = 1.0 if k["dur"] <= 0 else _ease((t - k["t"]) / k["dur"]) if k["pose"] not in ("walk", "run") else \
             max(0.0, min(1.0, (t - k["t"]) / k["dur"]))
+        if k["pose"] in ("walk", "run"):
+            kf = self.tracks.get(nm) or []
+            idx = next((i for i, item in enumerate(kf) if item is k), -1)
+            p1, p2 = (k["x0"], k["z0"]), (k["x1"], k["z1"])
+            p0 = (p1[0] - (p2[0] - p1[0]), p1[1] - (p2[1] - p1[1]))
+            p3 = (p2[0] + (p2[0] - p1[0]), p2[1] + (p2[1] - p1[1]))
+            if idx >= 0:
+                for prev in reversed(kf[:idx]):
+                    candidate = (prev["x0"], prev["z0"])
+                    if math.dist(candidate, p1) > 1e-3:
+                        p0 = candidate
+                        break
+                for nxt in kf[idx + 1:]:
+                    candidate = (nxt["x1"], nxt["z1"])
+                    if math.dist(candidate, p2) > 1e-3:
+                        p3 = candidate
+                        break
+            key = (nm, idx, p0, p1, p2, p3)
+            table = self.curve_cache.get(key)
+            if table is None:
+                table = centripetal_arc_table(p0, p1, p2, p3)
+                self.curve_cache[key] = table
+            return centripetal_catmull_rom(p0, p1, p2, p3, arc_length_parameter(table, p))
         return (k["x0"] + (k["x1"] - k["x0"]) * p, k["z0"] + (k["z1"] - k["z0"]) * p)
 
     def controls(self, nm):
@@ -741,13 +905,27 @@ class SceneStage:
             st["lean"] = 24.0 * min(1.0, a * 1.6) * side
             st["arm"] = "reach"
             st["look"] = side
+        elif pose in ("plant", "water"):
+            st["lean"] = 20.0 * math.sin(math.pi * min(1.0, lt / max(0.1, k["dur"])))
+            plant = self.props.get("plant")
+            st["look"] = 1 if plant and plant.x > x else -1
+            st["arm"] = "reach"
         elif pose == "write":
             st["arm"] = ("write", int(t * 6) % 4)
             st["look"] = -1
         for t0, item in self.hold.get(nm, []):
             if t >= t0:
                 st["hold"] = item
+                held = self.chars.get(item, {})
+                if held.get("animal"):
+                    st["arm"] = "carry"
+                elif item is None:
+                    st["arm"] = "rest"
         return st
+
+    def is_held(self, name, t):
+        """Whether this animal entity is currently attached to a character's hold action."""
+        return any(item == name and t >= start for events in self.hold.values() for start, item in events)
 
     def bed_head_x(self, nm, t):
         bed = self.props.get("bed")

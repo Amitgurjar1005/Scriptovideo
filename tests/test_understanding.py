@@ -33,6 +33,62 @@ class LanguageDetectionTests(unittest.TestCase):
 
 
 class ContextUnderstandingTests(unittest.TestCase):
+    def test_unnamed_pet_is_a_persistent_actor_and_pickup_action(self):
+        source = ("The Lost Kitten\n\nOne sunny morning, Ravi and his little daughter Minu went to the park.\n"
+                  '"Look, Papa! A kitten!" shouted Minu.\n'
+                  '"Oh no, it looks lost," said Ravi sadly.\n'
+                  'Minu picked up the kitten. "Don\'t worry, little one. We will find your home," she said.\n\n'
+                  "That evening they reached home. Their grandmother was waiting.\n"
+                  '"Where did you find this cute kitten?" asked Grandma.\n'
+                  '"In the park! Can we keep it, please?" Minu asked.\n'
+                  'Grandma smiled. "Of course, my dear. Welcome to our family!"')
+        understood, _ = understand.understand(source, "story")
+        plan = cartoon.parse(understood)
+        self.assertEqual(plan["characters"]["KITTEN"]["type"], "cat")
+        self.assertEqual([scene["bg"] for scene in plan["scenes"]], ["park", "home"])
+        self.assertTrue(all("KITTEN" in scene["extra"] for scene in plan["scenes"]))
+        pickup = next(line for line in plan["scenes"][0]["lines"] if "picked up" in line["text"] or
+                      "उठाया" in line["text"])
+        self.assertIn({"who": "MINU", "act": "hold", "target": "KITTEN"}, pickup["stage"])
+
+    def test_hindi_seed_story_preserves_voice_language_cast_and_action_speakers(self):
+        source = ("छोटा बीज, बड़ा पेड़\nएक दिन चीकू को रास्ते में एक छोटा सा बीज मिला।\n"
+                  "चीकू: मीरा, इस बीज को हम मिट्टी में बोते हैं।\n"
+                  "मीरा: हाँ! रोज़ पानी देंगे और इसकी देखभाल करेंगे।\n"
+                  "दोनों ने बीज बोया। कुछ दिनों बाद वहाँ एक नन्हा पौधा उग आया।\n"
+                  "चीकू: देखो मीरा, हमारा पौधा बड़ा हो रहा है!\n"
+                  "मीरा: प्यार और धैर्य से छोटी चीज़ें भी बड़ी बनती हैं।\n"
+                  "दोनों खुशी से पौधे को पानी देते रहे।")
+        understood, notes = understand.understand(source, "story")
+        plan = cartoon.parse(understood)
+        self.assertEqual(notes, [])
+        self.assertEqual({name: char["type"] for name, char in plan["characters"].items()},
+                         {"चीकू": "man", "मीरा": "woman"})
+        together = [line for line in plan["scenes"][0]["lines"] if line["text"].startswith("दोनों")]
+        self.assertEqual(len(together), 2)
+        for line in together:
+            self.assertEqual({event["who"] for event in line["stage"]}, {"चीकू", "मीरा"})
+        timeline = cartoon.build_timeline(plan, 1280, 720, progress=lambda *_: None, fake_audio=True)
+        yes_line = next(segment for segment in timeline["segs"] if segment["text"] == "हाँ!")
+        watering = next(segment for segment in timeline["segs"] if segment["text"].startswith("रोज़ पानी"))
+        self.assertIsNone(yes_line.get("stage"))
+        self.assertEqual({event["who"] for event in watering["stage"]}, {"चीकू", "मीरा"})
+
+    def test_hindi_planting_and_watering_dialogue_becomes_staged_actions(self):
+        script = ("एक दिन चीकू को रास्ते में एक छोटा सा बीज मिला।\n"
+                  "चीकू: इस बीज को हम मिट्टी में बोते हैं।\n"
+                  "मीरा: रोज़ पानी देंगे और इसकी देखभाल करेंगे।")
+        understood, _ = understand.understand(script)
+        self.assertIn("stage: चीकू plant plant", understood)
+        self.assertIn("stage: मीरा water plant", understood)
+
+    def test_explicit_plant_stage_is_not_duplicated_from_dialogue(self):
+        script = ("character: RAVI, boy\nscene: park\nstage: RAVI plant plant\nRAVI: I plant the seed.\n"
+                  "stage: RAVI water plant\nRAVI: I water the seedling.")
+        understood, _ = understand.understand(script)
+        plan = cartoon.parse(understood)
+        self.assertEqual([line["stage"][0]["act"] for line in plan["scenes"][0]["lines"]], ["plant", "water"])
+
     def test_dialogue_line_keeps_walk_and_wave_actions_together(self):
         script = ("character: RAVI, boy\nscene: park\n"
                   "RAVI: I can walk around the big tree and wave to my friends.")

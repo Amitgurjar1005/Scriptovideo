@@ -1,8 +1,10 @@
 import unittest
 import copy
+import math
 
 import cartoon
 import understand
+import staging
 
 
 class AnimationStagingTests(unittest.TestCase):
@@ -13,6 +15,16 @@ class AnimationStagingTests(unittest.TestCase):
         self.assertEqual(floor_front, 676)
         self.assertAlmostEqual(scale_back, 0.79)
         self.assertLess(floor_back, floor_front)
+
+    def test_two_bone_fabrik_reaches_hand_target_and_preserves_bone_lengths(self):
+        points = cartoon._fabrik_2d((0, 0), (12, 7), (9, 8), (4, 3))
+        self.assertAlmostEqual(math.dist(points[0], points[1]), 9.0, places=5)
+        self.assertAlmostEqual(math.dist(points[1], points[2]), 8.0, places=5)
+        self.assertAlmostEqual(math.dist(points[2], (12, 7)), 0.0, places=5)
+
+    def test_two_bone_fabrik_clamps_targets_beyond_reach(self):
+        points = cartoon._fabrik_2d((0, 0), (40, 0), (9, 8), (3, 2))
+        self.assertAlmostEqual(math.dist(points[0], points[-1]), 17.0, places=5)
 
     def make_stage(self, actions, location="park"):
         body = ["character: RAVI, boy", "scene: " + location]
@@ -58,6 +70,89 @@ class AnimationStagingTests(unittest.TestCase):
         pos = renderer.layout(0)
         state = stage.state("CHIRAG", timeline["scenes"][0]["start"] + 0.2)
         self.assertAlmostEqual(state["z"], pos["CHIRAG"]["z"])
+
+    def test_centripetal_walk_curve_passes_through_segment_endpoints(self):
+        p1, p2 = (120.0, 0.08), (680.0, 0.24)
+        self.assertEqual(staging.centripetal_catmull_rom((0, 0), p1, p2, (900, 0.1), 0.0), p1)
+        self.assertEqual(staging.centripetal_catmull_rom((0, 0), p1, p2, (900, 0.1), 1.0), p2)
+
+    def test_arc_length_walk_mapping_keeps_speed_nearly_constant(self):
+        controls = ((-5.0, 0.0), (0.0, 0.0), (10.0, 0.0), (10.0, 10.0))
+        table = staging.centripetal_arc_table(*controls)
+        points = [staging.centripetal_catmull_rom(*controls,
+                                                  staging.arc_length_parameter(table, i / 10.0))
+                  for i in range(11)]
+        steps = [math.hypot(b[0] - a[0], (b[1] - a[1]) * 0.35) for a, b in zip(points, points[1:])]
+        self.assertLess(max(steps) / min(steps), 1.05)
+
+    def test_tail_verlet_samples_are_deterministic_with_out_of_order_requests(self):
+        plan = cartoon.parse("character: TOTO, dog\nscene: park\nTOTO: Hello!")
+        width, height = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        dog = plan["characters"]["TOTO"]
+        later = renderer._tail_secondary(dog, 0.0, 1.0, 3.0)
+        renderer._tail_secondary(dog, 0.0, 0.25, 3.0)
+        self.assertAlmostEqual(renderer._tail_secondary(dog, 0.0, 1.0, 3.0), later)
+        self.assertLessEqual(abs(later), 38.0)
+
+    def test_plant_and_water_actions_pose_character_and_grow_cpu_prop(self):
+        script = ("character: RAVI, boy\nscene: park\nstage: RAVI plant plant\nRAVI: I plant the seed.\n"
+                  "stage: RAVI water plant\nRAVI: I water the seedling.")
+        plan = cartoon.parse(script)
+        width, height = 320, 180
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        stage = renderer.stage(0)
+        plant = stage.props["plant"]
+        self.assertIsNotNone(plant.planted_at)
+        self.assertEqual(len(plant.watered_at), 1)
+        first = timeline["segs"][0]["start"]
+        state = stage.state("RAVI", first + 1.0)
+        self.assertEqual(state["arm"], "reach")
+        self.assertGreater(state["lean"], 0)
+        self.assertTrue(plant.layers(plant.planted_at))
+        self.assertTrue(plant.layers(plant.watered_at[0] + 0.1))
+
+    def test_two_characters_keep_separate_sides_of_shared_plant(self):
+        body = ("character: RAVI, boy\ncharacter: PRIYA, girl\nscene: park\n"
+                "stage: RAVI plant plant\nRAVI: I plant the seed.\n"
+                "stage: PRIYA plant plant\nPRIYA: I plant it too.\n"
+                "stage: RAVI water plant\nRAVI: I water the plant.\n"
+                "stage: PRIYA water plant\nPRIYA: I water it too.")
+        plan = cartoon.parse(body)
+        width, height = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None)
+        stage = renderer.stage(0)
+        prop_x = stage.props["plant"].x
+        final_t = timeline["segs"][-1]["until"]
+        ravi_x = stage.position("RAVI", final_t)[0]
+        priya_x = stage.position("PRIYA", final_t)[0]
+        self.assertLess(ravi_x, prop_x)
+        self.assertGreater(priya_x, prop_x)
+        self.assertGreater(abs(ravi_x - priya_x), width * 0.1)
+
+    def test_carried_animal_stays_with_actor_across_scene_transition(self):
+        source = ("One morning, Minu went to the park. A kitten was there.\n"
+                  "Minu: I see a kitten.\nMinu picked up the kitten.\n"
+                  "That evening Minu reached home with the kitten.\nGrandma: Welcome home.")
+        understood, notes = understand.understand(source, "story")
+        plan = cartoon.parse(understood)
+        plan["warnings"] = notes + plan["warnings"]
+        width, height = cartoon.SIZES["720p"]
+        timeline = cartoon.build_timeline(plan, width, height, progress=lambda *_: None, fake_audio=True)
+        renderer = cartoon.Renderer(plan, timeline, width, height, "drawn", progress=lambda *_: None,
+                                    character_style="cpu3d")
+        pickup = next(seg for seg in timeline["segs"] if any(event.get("target") == "KITTEN"
+                                                              for event in seg.get("stage") or []))
+        park_stage = renderer.stage(pickup["scene"])
+        self.assertEqual(park_stage.state("MINU", pickup["start"] + 0.7)["hold"], "KITTEN")
+        home_scene = next(i for i, scene in enumerate(timeline["scenes"]) if scene["bg"] == "home")
+        home_stage = renderer.stage(home_scene)
+        home_t = timeline["scenes"][home_scene]["start"] + 0.2
+        self.assertEqual(home_stage.state("MINU", home_t)["hold"], "KITTEN")
+        self.assertTrue(home_stage.is_held("KITTEN", home_t))
 
     def test_walking_changes_position_and_swings_legs(self):
         timeline, stage = self.make_stage([("walk", "I am walking.")])

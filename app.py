@@ -103,6 +103,8 @@ def _validate_upload(raw, ext):
 
 
 def _bg(data):
+    if data.get("character_style") == "cpu3d":
+        return "drawn"
     b = data.get("background") or "ai"
     return b if b in ("ai", "ai-3d", "ai-storybook", "ai-flat", "drawn") else "ai"
 
@@ -238,6 +240,7 @@ def run_job(job_id, data):
                                   progress=log, bg_mode=_bg(data),
                                   kind=data.get("kind") or "auto", music=music,
                                   anim=data.get("animation") or "full", cast=data.get("cast") or None,
+                                  character_style=data.get("character_style") or "vector",
                                   logo=_uploaded(data.get("logo")), intro=data.get("intro"),
                                   outro=data.get("outro"), on_progress=prog,
                                   cancel_check=lambda: CANCEL_EVENTS[job_id].is_set())
@@ -249,6 +252,8 @@ def run_job(job_id, data):
                             title_card=bool(data.get("title_card", True)), progress=log,
                             cancel_check=lambda: CANCEL_EVENTS[job_id].is_set())
         meta = {k: v for k, v in data.items() if k != "script"}
+        if data.get("mode") == "cartoon":
+            meta["background"] = _bg(data)
         meta.update(script=data["script"], created=time.strftime("%Y-%m-%d %H:%M"))
         temp_meta = os.path.splitext(out)[0] + ".json"
         with open(temp_meta, "w", encoding="utf-8") as f:
@@ -495,7 +500,8 @@ class Handler(BaseHTTPRequestHandler):
                 img, plan = cartoon.preview(data.get("script") or "", size, video_lang=data.get("language") or "auto",
                                             bg_mode=_bg(data),
                                             kind=data.get("kind") or "auto", anim=data.get("animation") or "full",
-                                            cast=data.get("cast") or None, logo=_uploaded(data.get("logo")))
+                                            cast=data.get("cast") or None, logo=_uploaded(data.get("logo")),
+                                            character_style=data.get("character_style") or "vector")
             except Exception as e:
                 traceback.print_exc()
                 return self._json({"error": str(e)}, 400)
@@ -631,6 +637,7 @@ The app works out characters, scenes, feelings, actions, music, sound effects an
     <div><label for="cbg">Background</label><select id="cbg"><option value="ai">AI picture – cinematic 3D (free, online)</option><option value="ai-storybook">AI picture – storybook painting</option><option value="ai-flat">AI picture – flat 2D cartoon</option><option value="drawn">Built-in drawing (offline)</option></select></div>
     <div><label for="cmusic">Music</label><select id="cmusic"><option value="auto">Auto (fits the story)</option><option value="calm">Calm</option><option value="happy">Happy</option><option value="playful">Playful</option><option value="poem">Soft poem / lullaby</option><option value="adventure">Adventure</option><option value="mystery">Mystery</option><option value="sad">Sad</option><option value="file">My own music file…</option><option value="off">No music</option></select></div>
     <div><label for="canim">Animation</label><select id="canim"><option value="full">Full (camera, effects, teaching pictures)</option><option value="gentle">Gentle (calmer camera)</option><option value="simple">Simple (no extra effects)</option></select></div>
+    <div><label for="ccharstyle">Character render</label><select id="ccharstyle"><option value="vector">Current shaded drawing</option><option value="cpu3d">CPU low-poly 3D (experimental)</option></select></div>
   </div>
   <input type="file" id="musicfile" accept="audio/*" hidden><div class="hint" id="musicname"></div>
   <details id="brand"><summary>Logo, intro and outro (optional, remembered)</summary>
@@ -717,7 +724,7 @@ function fillVoices(){
 $('lang').onchange = fillVoices;
 
 // ---------------- settings remembered in this browser
-const KEEP = ['clang','csize','cbg','cmusic','canim','ckind','intro','outro'];
+const KEEP = ['clang','csize','cbg','cmusic','canim','ccharstyle','ckind','intro','outro'];
 function saveSettings(){ const s={}; KEEP.forEach(k=>s[k]=$(k).value); s.logo=logoPath; s.logoname=$('logoname').textContent;
   localStorage.setItem('s2v', JSON.stringify(s)); }
 function loadSettings(){ try{ const s=JSON.parse(localStorage.getItem('s2v')||'{}');
@@ -889,7 +896,8 @@ function startJob(body, btn){
 function castChanges(){ const out={}; Object.entries(cast).forEach(([n,c])=>{ if(c.changed) out[n]={type:c.type, voice:c.voice}; }); return out; }
 function cartoonBody(){ return {mode:'cartoon', name:$('cname').value, script:$('cscript').value, language:$('clang').value,
   size:$('csize').value, background:$('cbg').value, kind:$('ckind').value, music:$('cmusic').value, music_file:musicPath,
-  animation:$('canim').value, cast:castChanges(), logo:logoPath, intro:$('intro').value, outro:$('outro').value}; }
+  animation:$('canim').value, character_style:$('ccharstyle').value, cast:castChanges(), logo:logoPath,
+  intro:$('intro').value, outro:$('outro').value}; }
 $('go').onclick = () => startJob({name:$('name').value, script:$('script').value, voice:$('voice').value,
   rate:$('rate').value, size:$('size').value, theme:$('theme').value, title_card:$('tc').value==='1'}, $('go'));
 $('cgo').onclick = () => startJob(cartoonBody(), $('cgo'));

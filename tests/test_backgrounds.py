@@ -7,9 +7,22 @@ from unittest.mock import patch
 from PIL import Image
 
 import scenery
+import cartoon
 
 
 class BackgroundTests(unittest.TestCase):
+    def test_cpu3d_uses_location_grounded_builtin_backgrounds(self):
+        self.assertEqual(cartoon.effective_background_mode("ai", "cpu3d"), "drawn")
+        self.assertEqual(cartoon.effective_background_mode("ai-storybook", "cpu3d"), "drawn")
+        self.assertEqual(cartoon.effective_background_mode("ai", "vector"), "ai")
+
+    def test_background_does_not_add_animal_sticker_when_sprite_is_present(self):
+        seen = []
+        with patch.object(scenery, "draw_props", side_effect=lambda img, props, *a: seen.extend(props) or (img, [])):
+            scenery.scene_background({"bg": "home", "text": "Minu brought the kitten home.",
+                                      "animal_entities": ["cat"]}, 320, 180, "drawn", lambda *_: None)
+        self.assertNotIn("cat", seen)
+
     def test_default_ai_prompt_uses_cinematic_3d_art_direction_and_stage_composition(self):
         prompt = scenery.ai_prompt("park", "huge treehouse beside a floating island", [], False)
         for phrase in ("cinematic stylized 3D animated feature film", "global illumination",

@@ -543,6 +543,10 @@ def scene_background(scene, W, H, mode, progress=print):
     None clouds means: caller should use its own drawing (built-in 8 places)."""
     import cartoon
     props = find_props((scene.get("desc") or "") + " " + (scene.get("text") or ""))
+    # Animals represented by persistent stage sprites should never be replaced
+    # with a small decorative sticker in the scenery layer.
+    represented_animals = set(scene.get("animal_entities") or ())
+    props = [prop for prop in props if prop not in represented_animals]
     night = scene["bg"] == "night" or bool(re.search(r"\bnight\b|(?<![ऀ-ॿ])रात(?![ऀ-ॿ])|moonlight|moonlit|\bdark\b|"
                                                        r"spooky|flashlight|torchlight|candle ?light|अँधेरा|अंधेरा",
                                                        (scene.get("desc") or "").lower()))

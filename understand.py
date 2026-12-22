@@ -34,15 +34,16 @@ TYPE_WORDS = [
     ("dog", r"\bdog\b|\bpuppy\b|doggy|\bkutta\b"),
     ("cat", r"\bcat\b|\bkitten\b|\bkitty\b|\bbilli\b"),
 ]
-FEMALE_NAMES = set("""priya minu meena neha pooja puja anita sita gita geeta radha riya ria anjali kavya kavita sunita
+FEMALE_NAMES = set("""priya meera minu meena neha pooja puja anita sita gita geeta radha riya ria anjali kavya kavita sunita
 asha usha lata maya nisha divya shreya sneha simran aisha ayesha fatima zara sara sarah emma olivia mary anna lisa
 sophia mia emily jessica ananya aditi isha khushi pari diya tanya rani lakshmi parvati sana nina tina rina sonia
 anu manju rekha shalini swati jyoti preeti deepa seema reena kiran anushka pinky pinki rinky dolly guddi munni chutki
 sweety bubbly golden chinki gudiya babli rani mona sonali sonam payal pooja bindu chhaya meenu tara""".split())
-MALE_NAMES = set("""ravi raj rahul amit rohan arjun vikram suresh ramesh mahesh rajesh mohan sohan karan aman
+MALE_NAMES = set("""chiku ravi raj rahul amit rohan arjun vikram suresh ramesh mahesh rajesh mohan sohan karan aman
 aryan vivek ajay vijay sanjay manoj anil sunil deepak ashok kumar ram shyam krishna gopal hari arun varun tarun
 nikhil akash sahil yash dev om aditya ishaan kabir rehan imran salman khan ali ahmed john james david michael tom
 sam max jack peter paul mark chintu bunty pappu raju golu monu sonu tinku chotu bablu""".split())
+HINDI_NAME_GENDER = {"मीरा": False, "चीकू": True, "चीकु": True}
 HINDI_TYPES = [("ghost", "भूत|प्रेत"), ("officer", "पुलिस|हवलदार|अफसर|अधिकारी|इंस्पेक्टर"), ("guard", "चौकीदार|गार्ड"),
                ("doctor", "डॉक्टर|डाक्टर|वैद्य"), ("teacher", "शिक्षक|शिक्षिका|अध्यापक|मास्टर जी|टीचर"),
                ("shopkeeper", "दुकानदार|विक्रेता"), ("dog", "कुत्ता|कुत्ते|पिल्ला"), ("cat", "बिल्ली"), ("grandma", "दादी|नानी"),
@@ -50,6 +51,13 @@ HINDI_TYPES = [("ghost", "भूत|प्रेत"), ("officer", "पुलि
                ("woman", "माँ|मां|मम्मी|माता|आंटी|दीदी|भाभी|मैडम|बहन|पत्नी|श्रीमती"),
                ("man", "पापा|पिताजी|पिता|अंकल|भैया|भाई|सर|पति|श्रीमान|चाचा|मामा")]
 TYPE_WORDS = TYPE_WORDS + HINDI_TYPES
+ANIMAL_ENTITIES = (
+    ("KITTEN", "cat", r"\b(?:cats?|kittens?|kitties)\b|बिल्ली(?:\s+का\s+बच्चा)?|बिल्लियाँ|बिल्लीयाँ"),
+    ("PUPPY", "dog", r"\b(?:dogs?|puppies|puppy|doggies?)\b|कुत्ता|कुत्ते|पिल्ला|पिल्ले"),
+    ("BIRD", "bird", r"\b(?:birds?)\b|चिड़िया|चिड़ियाँ|पक्षी"),
+    ("DUCK", "duck", r"\b(?:ducks?)\b|बत्तख|बतख"),
+)
+ANIMAL_ENTITY_ALIASES = {name: pattern for name, _, pattern in ANIMAL_ENTITIES}
 KID_WORDS = r"little|kid|child|children|school ?(boy|girl)|student|toddler|baby|\b([3-9]|1[0-4])[- ]years?[- ]old"
 
 SCENE_WORDS = [
@@ -525,6 +533,7 @@ def understand(text, kind="auto"):
             for o in members:
                 if not re.search(r"teacher|sir|madam|ma'?am|principal", o.lower()):
                     votes[o]["kid"] += 1
+    animal_entities = _animal_entities(body)
     lines_out = []
     if title:
         lines_out.append("title: " + title)
@@ -552,6 +561,10 @@ def understand(text, kind="auto"):
             notes.append("Could not tell what %s is; using %s" % (nm, ctype))
         lines_out.append("character: %s, %s" % (nm, ctype))
         ctypes[nm] = ctype
+    for nm, kind in animal_entities.items():
+        if nm not in speakers and nm not in explicit_chars:
+            lines_out.append("character: %s, %s" % (nm, kind))
+            ctypes[nm] = kind
     for nm, l in explicit_chars.items():
         if nm not in speakers:
             lines_out.append(l)
@@ -563,7 +576,7 @@ def understand(text, kind="auto"):
         if mm:
             ctypes.setdefault(nm, mm.group(1).lower())
     body = _add_stage(body, ctypes)
-    extras = _scene_extras(body, speakers)
+    extras = _scene_extras(body, speakers + [nm for nm in animal_entities if nm not in speakers])
     for item in body:
         if item[0] == "scene":
             if item[1]:
@@ -636,7 +649,14 @@ V_RUN = re.compile(r"\b(runs?|running|ran|races?|racing|chases?|chasing|rushes|s
 V_WALK = re.compile(r"\b(walks?|walking|walked|strolls?|strolling|wanders?|wandering)\b\s+(?:through|around|across|along|in|"
                     r"down|on)\b", re.I)
 V_HOLD = re.compile(r"\b(holds?|holding|held|picks? up|picked up|carries|carrying|carried|takes?|took|grabs?|grabbed|"
-                    r"brings?|brought)\s+" + _OBJ + r"(?:\w+\s+)?([A-Za-z]+)", re.I)
+                    r"brings?|brought)\s+" + _OBJ + r"(?:\w+\s+)?([A-Za-z]+)|"
+                    r"(उठाता|उठाती|उठाते|उठाया|उठाई|उठाए|गोद\s+में\s+(?:लेता|लेती|लिया|ली|उठाया|उठाई))", re.I)
+V_RELEASE = re.compile(r"\b(?:puts? down|set(?:s)? down|drop(?:s|ped|ping)?|release(?:s|d|ing)?)\b|"
+                       r"नीचे\s+(?:रखता|रखती|रखा|रखी)|छोड़(?:ता|ती|ा|ी|े)?\s+दिया", re.I)
+V_PLANT = re.compile(r"\b(plant\w*|sow\w*|bury\w*)\b|बीज[^।.!?]{0,24}(?:बो|रोप|लग)\w*|"
+                      r"(?:बोते|बोया|बोई|बोना|रोपते|रोपा|लगाते|लगाया|लगाई)\b", re.I)
+V_WATER_PLANT = re.compile(r"\b(water\w*|pour\w* water|sprinkl\w*)\b|पानी\s*(?:दे|दें|देंगे|देते|दिया|डाल|छिड़क)\w*|"
+                           r"सिंचाई", re.I)
 
 
 def _name_pats(ctypes):
@@ -646,8 +666,17 @@ def _name_pats(ctypes):
         alias = ROLE_ALIASES.get(nm) or next((v for k, v in ROLE_ALIASES.items() if k in nm.split()), None)
         if alias:
             words.append(alias)
+        if nm in ANIMAL_ENTITY_ALIASES:
+            words.append(ANIMAL_ENTITY_ALIASES[nm])
         pats[nm] = re.compile(r"\b(%s)\b" % "|".join(words), re.I)
     return pats
+
+
+def _animal_entities(body):
+    """Find unnamed animal characters that a story introduces as physical actors/companions."""
+    text = " ".join(item[2] if item[0] == "line" else item[1] if item[0] == "direction" else ""
+                     for item in body)
+    return {name: kind for name, kind, pattern in ANIMAL_ENTITIES if re.search(pattern, text, re.I)}
 
 
 def _mentions(text, pats):
@@ -667,6 +696,8 @@ def _is_male_character(name, ctypes):
         return False
     first = name.lower().split()[0] if name.split() else ""
     first = re.sub(r"\.$", "", first)
+    if first in HINDI_NAME_GENDER:
+        return HINDI_NAME_GENDER[first]
     if first in ("mr", "mister", "sir"):
         return True
     if first in FEMALE_NAMES:
@@ -676,7 +707,7 @@ def _is_male_character(name, ctypes):
     return None
 
 
-def _stage_for(text, ctypes, pats, mem, indoor):
+def _stage_for(text, ctypes, pats, mem, indoor, subject_hint=None):
     """Actions in one narration sentence / stage direction -> [(WHO, act, target)]. mem keeps the last
     person mentioned (for he/she) and who is asleep."""
     acts = []
@@ -684,11 +715,13 @@ def _stage_for(text, ctypes, pats, mem, indoor):
         clause = clause.strip()
         if not clause:
             continue
+        clause_act_start = len(acts)
         men = _mentions(clause, pats)
         verbs = [m.start() for rx in (V_ENTER, V_EXIT, V_SLEEP, V_WAKE_OBJ, V_WAKE, V_TO, V_BEND, V_SIT, V_STAND,
-                                      V_WRITE, V_RUN, V_WALK, V_HOLD) for m in [rx.search(clause)] if m]
+                                      V_WRITE, V_RUN, V_WALK, V_HOLD, V_RELEASE, V_PLANT, V_WATER_PLANT)
+                 for m in [rx.search(clause)] if m]
         vpos = min(verbs) if verbs else len(clause)
-        subj = next((nm for p, nm in men if p < vpos), None)
+        subj = subject_hint or next((nm for p, nm in men if p < vpos), None)
         if not subj:
             pm = re.search(r"\b(he|she|they)\b", clause[:vpos + 1], re.I)
             if pm:
@@ -784,12 +817,40 @@ def _stage_for(text, ctypes, pats, mem, indoor):
             acts.append((subj, "stand", ""))
         if V_WRITE.search(clause):
             acts.append((subj, "write", "board"))
+        if V_PLANT.search(clause):
+            acts.append((subj, "plant", "plant"))
+        if V_WATER_PLANT.search(clause):
+            acts.append((subj, "water", "plant"))
+        if V_RELEASE.search(clause):
+            held = next((item for _, item in mem.get("holding", {}).get(subj, []) if item), "")
+            acts.append((subj, "release", held))
         m = V_HOLD.search(clause)
         if m:
-            item = next((ITEM_ALIAS[w.lower()] for w in re.findall(r"[A-Za-z]+", clause[m.start():])[1:6]
-                         if w.lower() in ITEM_ALIAS), None)
+            target_name = next((nm for _, nm in men if nm != subj and ctypes.get(nm) in ("cat", "dog", "bird", "duck")), None)
+            item = target_name or next((ITEM_ALIAS[w.lower()] for w in re.findall(r"[A-Za-z]+", clause[m.start():])[1:6]
+                                        if w.lower() in ITEM_ALIAS), None)
             if item:
                 acts.append((subj, "hold", item))
+                mem.setdefault("holding", {}).setdefault(subj, []).append((None, item))
+        # Hindi stories often say "दोनों" or a speaker says "हम". Keep the
+        # planting/watering action on both recent participants, not just the
+        # last speaker guessed by the singular subject resolver.
+        group_action = re.search(r"दोनों|दो\s+(?:लोग|बच्चे|मित्र)|हम\b|हमने|हमारा|हमारी|हमारे|we\b|let's\b|both\b",
+                                 clause, re.I) or (V_WATER_PLANT.search(clause) and
+                                                   re.search(r"पानी\s+(?:देंगे|देते रहेंगे)|देखभाल\s+करेंगे",
+                                                             clause))
+        if group_action:
+            participants = []
+            for name in ([subject_hint] if subject_hint else []) + list(mem["recent"]) + list(ctypes):
+                if name in ctypes and name not in participants:
+                    participants.append(name)
+                if len(participants) == 2:
+                    break
+            if len(participants) > 1:
+                prior = acts[clause_act_start:]
+                acts[clause_act_start:] = [pair for _, act, target in prior if act in ("plant", "water")
+                                           for pair in ((name, act, target) for name in participants)] + \
+                                          [pair for pair in prior if pair[1] not in ("plant", "water")]
     return acts
 
 
@@ -805,10 +866,16 @@ def _add_stage(body, ctypes):
     out = []
     mem = {"recent": [], "subj": None, "asleep": set()}
     scene_item = None
+    pending_stage_raw = ""
     for item in body:
         if item[0] in ("scene", "scene_raw"):
             scene_item = item if item[0] == "scene" else None
             mem["asleep"] = set()
+            pending_stage_raw = ""
+            out.append(item)
+            continue
+        if item[0] == "stage_raw":
+            pending_stage_raw = item[1]
             out.append(item)
             continue
         if item[0] in ("direction",) or (item[0] == "line" and not item[1]):
@@ -822,6 +889,14 @@ def _add_stage(body, ctypes):
                         scene_item[2] = "bedroom, " + ", ".join(w for w in re.findall(
                             r"\b(morning|evening|night|sunny|dark|rainy)\b", scene_item[2], re.I))
         elif item[0] == "line" and item[1]:
+            # Explicit action verbs in dialogue should animate the current speaker too.
+            explicit = {m.group(1).lower() for m in re.finditer(r"\bstage:\s*\S+\s+(plant|water)\b",
+                                                                pending_stage_raw, re.I)}
+            if ((V_PLANT.search(item[2]) and "plant" not in explicit) or
+                    (V_WATER_PLANT.search(item[2]) and "water" not in explicit)):
+                indoor = bool(scene_item and scene_item[1] in INDOOR)
+                for who, act, tgt in _stage_for(item[2], ctypes, pats, mem, indoor, subject_hint=item[1]):
+                    out.append(("stage", who, act, tgt))
             for _, nm in _mentions(item[2], pats):
                 pass
             if item[1] in mem["asleep"] and AWAKE_WORDS.search(item[2]):
@@ -830,6 +905,7 @@ def _add_stage(body, ctypes):
             if item[1] in mem["recent"]:
                 mem["recent"].remove(item[1])
             mem["recent"].insert(0, item[1])
+            pending_stage_raw = ""
         out.append(item)
     return out
 
@@ -845,16 +921,18 @@ def _scene_extras(body, speakers):
     pats = {}
     for nm in speakers:
         words = [nm] + [w for w in nm.split() if len(w) >= 3 and len(nm.split()) > 1]
-        pats[nm] = re.compile(r"\b(%s)\b" % "|".join(re.escape(w) for w in words), re.I)
+        aliases = ANIMAL_ENTITY_ALIASES.get(nm)
+        pats[nm] = re.compile(r"\b(?:%s)\b" % "|".join([*(re.escape(w) for w in words), *([aliases] if aliases else [])]), re.I)
     scenes, cur = [], None
     for item in body:
         if item[0] in ("scene", "scene_raw"):
-            cur = {"item": item, "speak": [], "said": [], "cast": None}
+            cur = {"item": item, "speak": [], "said": [], "all": [], "cast": None}
             scenes.append(cur)
         elif item[0] == "cast" and cur is not None:
             cur["cast"] = item[1]
         elif item[0] == "line" and cur is not None:
             _, sp, txt, _t = item
+            cur["all"].append(txt)
             if sp:
                 if sp not in cur["speak"]:
                     cur["speak"].append(sp)
@@ -868,7 +946,7 @@ def _scene_extras(body, speakers):
             for nm in prev:
                 seen[nm] = seen.get(nm, 0) + 1
             continue
-        narr = " ".join(sc["said"]) + " " + (sc["item"][2] or "")
+        narr = " ".join(sc["all"]) + " " + (sc["item"][2] or "")
         add = []
         if sc["cast"]:                       # "Characters: Golu, Raju, Pinky" under the scene heading
             if sc["cast"][0] == "*ALL*" and len(sc["cast"]) > 1:     # "All six characters": the six seen most
@@ -1060,7 +1138,9 @@ def _guess_type(name, ctx, votes=None):
     he = len(re.findall(r"\b(he|him|his|himself)\b", ctx_low))
     she = len(re.findall(r"\b(she|her|hers|herself)\b", ctx_low))
     female = None
-    if votes["f"] > votes["m"]:
+    if first in HINDI_NAME_GENDER:
+        female = not HINDI_NAME_GENDER[first]
+    elif votes["f"] > votes["m"]:
         female = True
     elif votes["m"] > votes["f"]:
         female = False
