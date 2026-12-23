@@ -33,6 +33,16 @@ class LanguageDetectionTests(unittest.TestCase):
 
 
 class ContextUnderstandingTests(unittest.TestCase):
+    def test_named_pet_reuses_species_mentions_instead_of_creating_duplicate(self):
+        for phrase in ("Minu picked up the cat.", "Minu ने बिल्ली को उठाया।"):
+            source = ("character: MINU, girl\ncharacter: KITTY, cat\nscene: park, MINU, KITTY\n"
+                      + phrase + "\nMINU: Hello, Kitty.")
+            text, _ = understand.understand(source, "story")
+            plan = cartoon.parse(text)
+            self.assertEqual([name for name, c in plan["characters"].items() if c.get("animal")], ["KITTY"])
+            events = [event for line in plan["scenes"][0]["lines"] for event in line.get("stage") or []]
+            self.assertIn({"who": "MINU", "act": "hold", "target": "KITTY"}, events)
+
     def test_unnamed_pet_is_a_persistent_actor_and_pickup_action(self):
         source = ("The Lost Kitten\n\nOne sunny morning, Ravi and his little daughter Minu went to the park.\n"
                   '"Look, Papa! A kitten!" shouted Minu.\n'

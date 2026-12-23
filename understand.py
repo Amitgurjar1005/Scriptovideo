@@ -14,6 +14,7 @@ each scene, and feelings / actions for each line. Lines already in cartoon forma
 import re
 
 from cartoon import BACKGROUNDS, EXPRESSIONS, ACTIONS, TYPES
+from wardrobe import CHANGE_VERB, infer_change
 
 # ----------------------------------------------------------------------------- vocab
 TYPE_WORDS = [
@@ -303,6 +304,14 @@ def understand(text, kind="auto"):
         line = _strip_md(line)
         if not WORDY.search(line):
             continue
+        # A typed character declaration is executable metadata, not a prose
+        # "Characters:" heading. Preserve every option before the cast-list
+        # parser consumes it (otherwise preview/render silently lose overrides).
+        declaration = re.match(r"^character\s*:\s*([^,]+),\s*([a-z]+)(?:\s*,.*)?$", line, re.I)
+        if declaration and declaration.group(2).lower() in TYPES:
+            explicit_chars[_clean_name(declaration.group(1))] = line
+            cast_mode = False
+            continue
         # section headings used by AI-written scripts: CHARACTERS:, Visual:, Voiceover:, Music:, Moral: ...
         sec = re.match(r"^([A-Za-z][A-Za-z /'-]{1,30}?)\s*(?:\(([^)]*)\))?\s*[:\-–—]\s*(.*)$", line) or \
             re.match(r"^([A-Za-z][A-Za-z /'-]{1,30}?)\s*$", line)
@@ -533,7 +542,12 @@ def understand(text, kind="auto"):
             for o in members:
                 if not re.search(r"teacher|sir|madam|ma'?am|principal", o.lower()):
                     votes[o]["kid"] += 1
-    animal_entities = _animal_entities(body)
+    declared_types = {}
+    for name, declaration in explicit_chars.items():
+        match = re.match(r"^\s*character\s*:\s*[^,]+,\s*([a-z]+)", declaration, re.I)
+        if match:
+            declared_types[name] = match.group(1).lower()
+    animal_entities = _animal_entities(body, declared_types)
     lines_out = []
     if title:
         lines_out.append("title: " + title)
@@ -576,7 +590,7 @@ def understand(text, kind="auto"):
         if mm:
             ctypes.setdefault(nm, mm.group(1).lower())
     body = _add_stage(body, ctypes)
-    extras = _scene_extras(body, speakers + [nm for nm in animal_entities if nm not in speakers])
+    extras = _scene_extras(body, speakers + [nm for nm in animal_entities if nm not in speakers], ctypes)
     for item in body:
         if item[0] == "scene":
             if item[1]:
@@ -668,15 +682,23 @@ def _name_pats(ctypes):
             words.append(alias)
         if nm in ANIMAL_ENTITY_ALIASES:
             words.append(ANIMAL_ENTITY_ALIASES[nm])
-        pats[nm] = re.compile(r"\b(%s)\b" % "|".join(words), re.I)
+        elif list(ctypes.values()).count(ctypes[nm]) == 1:
+            words.extend(pattern for _, kind, pattern in ANIMAL_ENTITIES if kind == ctypes[nm])
+        chars = r"[\w\u0900-\u0963\u0966-\u097F]"
+        pats[nm] = re.compile(r"(?<!%s)(%s)(?!%s)" % (chars, "|".join(words), chars), re.I)
     return pats
 
 
-def _animal_entities(body):
+def _animal_entities(body, declared=None):
     """Find unnamed animal characters that a story introduces as physical actors/companions."""
     text = " ".join(item[2] if item[0] == "line" else item[1] if item[0] == "direction" else ""
                      for item in body)
-    return {name: kind for name, kind, pattern in ANIMAL_ENTITIES if re.search(pattern, text, re.I)}
+    found = {}
+    for name, kind, pattern in ANIMAL_ENTITIES:
+        if re.search(pattern, text, re.I):
+            named = {nm: typ for nm, typ in (declared or {}).items() if typ == kind}
+            found.update(named or {name: kind})
+    return found
 
 
 def _mentions(text, pats):
@@ -718,7 +740,7 @@ def _stage_for(text, ctypes, pats, mem, indoor, subject_hint=None):
         clause_act_start = len(acts)
         men = _mentions(clause, pats)
         verbs = [m.start() for rx in (V_ENTER, V_EXIT, V_SLEEP, V_WAKE_OBJ, V_WAKE, V_TO, V_BEND, V_SIT, V_STAND,
-                                      V_WRITE, V_RUN, V_WALK, V_HOLD, V_RELEASE, V_PLANT, V_WATER_PLANT)
+                                      V_WRITE, V_RUN, V_WALK, V_HOLD, V_RELEASE, V_PLANT, V_WATER_PLANT, CHANGE_VERB)
                  for m in [rx.search(clause)] if m]
         vpos = min(verbs) if verbs else len(clause)
         subj = subject_hint or next((nm for p, nm in men if p < vpos), None)
@@ -760,6 +782,9 @@ def _stage_for(text, ctypes, pats, mem, indoor, subject_hint=None):
         mem["subj"] = subj
         if subj not in mem["recent"]:
             mem["recent"].insert(0, subj)
+        clothing = infer_change(clause)
+        if clothing:
+            acts.append((subj, "wear", clothing))
 
         def obj(word):
             """him / her / a name -> NAME (not the subject)"""
@@ -915,7 +940,7 @@ EVERYONE = re.compile(r"\b(everyone|everybody|all of them|all the friends|the fr
 MAX_ON_STAGE = 7
 
 
-def _scene_extras(body, speakers):
+def _scene_extras(body, speakers, ctypes=None):
     """Silent characters who are in a scene: named in its narration ("Pinky starts laughing", "Golu,
     Raju, Pinky and Chintu explore ...") or everybody from the scene before ("Everyone becomes silent")."""
     pats = {}
@@ -923,6 +948,8 @@ def _scene_extras(body, speakers):
         words = [nm] + [w for w in nm.split() if len(w) >= 3 and len(nm.split()) > 1]
         aliases = ANIMAL_ENTITY_ALIASES.get(nm)
         pats[nm] = re.compile(r"\b(?:%s)\b" % "|".join([*(re.escape(w) for w in words), *([aliases] if aliases else [])]), re.I)
+    if ctypes:
+        pats.update(_name_pats(ctypes))
     scenes, cur = [], None
     for item in body:
         if item[0] in ("scene", "scene_raw"):

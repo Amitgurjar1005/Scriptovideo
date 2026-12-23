@@ -179,6 +179,12 @@ def fabrik_arm(root, target, elbow_hint, lengths=(10.4, 11.0), iterations=10):
     return tuple(tuple(float(v) for v in point) for point in points)
 
 
+def _project(x, y, z, width, unit):
+    """Perspective about the sprite camera center, not the top-left corner."""
+    perspective = 220.0 / max(1.0, 220.0 - z)
+    return width * 0.5 + x * unit * perspective, (62.0 + (y - 50.0) * perspective) * unit
+
+
 def _raster(vertices, faces, width, height, unit):
     rgba = np.zeros((height, width, 4), dtype=np.uint8)
     zbuf = np.full((height, width), np.inf, dtype=np.float32)
@@ -190,9 +196,7 @@ def _raster(vertices, faces, width, height, unit):
         colors = []
         depths = []
         for x, y, z, nx, ny, nz, color in vv:
-            perspective = 1.0 + z / 220.0
-            pts.append(((width * 0.5 + x * unit) * perspective,
-                        (y + 12.0) * unit * perspective))
+            pts.append(_project(x, y, z, width, unit))
             normal = np.asarray((nx, ny, nz), dtype=np.float32)
             normal /= max(1e-6, float(np.linalg.norm(normal)))
             ndotl = max(0.0, float(np.dot(normal, LIGHT)))
@@ -271,12 +275,16 @@ def _render_animal(c, h_px, mouth, blink, arm, look, legs, head_dy):
     unit = base_unit
     d = ImageDraw.Draw(img, "RGBA")
     def point(x, y):
-        return (x + 60) * unit, (y + 12) * unit
+        return _project(x, y, 14.0, width, unit)
 
     eye_y = 40 + head_dy
     for sx in (-1, 1):
         x, y = point(sx * 6.3, eye_y)
         er = (4.6 if c.get("type") == "dog" else 4.0) * unit
+        if blink:
+            d.arc((x - er, y - er * 0.2, x + er, y + er), 0, 180,
+                  fill=(55, 44, 43, 255), width=max(1, int(unit * 0.6)))
+            continue
         d.ellipse((x - er, y - er * 1.18, x + er, y + er * 1.18),
                   fill=(255, 252, 238, 255), outline=(53, 45, 47, 255), width=max(1, int(unit * 0.45)))
         if not blink:
@@ -308,7 +316,7 @@ def _render_animal(c, h_px, mouth, blink, arm, look, legs, head_dy):
 
 
 def render_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=0,
-                     side=1, legs=0, head_dy=0, pose="stand", lean=0.0, hold=None):
+                     side=1, legs=0, head_dy=0, pose="stand", lean=0.0, hold=None, viseme=None):
     """Render a generic stylized human as CPU-rasterized volume primitives.
 
     The silhouette is intentionally modest and low-poly. Character identity comes from
@@ -326,8 +334,15 @@ def render_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=
     raster_height = max(20, int(height * render_scale))
     mesh = Mesh()
     skin, shirt, pants, hair = c["skin"], c["shirt"], c["pants"], c["hair_c"]
+    lk = c.get("look") or {}
+    accent = c.get("accent") or tuple(min(255, int(v * 0.76 + 255 * 0.24)) for v in shirt)
     kid = c.get("kid", False)
     hrx, hry = (14.0, 15.0) if kid else (12.5, 13.5)
+    face_shape = lk.get("face")
+    if face_shape == "wide":
+        hrx, hry = hrx * 1.08, hry * 0.96
+    elif face_shape == "oval":
+        hrx, hry = hrx * 0.92, hry * 1.08
     action_pose = pose in ("plant", "water")
     body_shift = 17.0 if action_pose else 0.0
     hy = (16.0 if kid else 13.0) + head_dy + body_shift
@@ -339,21 +354,33 @@ def render_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=
         hip_y, shoulder_y = 68.0, 52.0
     else:
         hip_y, shoulder_y = 62.0, 35.0
-    female_dress = not c.get("male", True) and c.get("look", {}).get("outfit") not in ("kurti", "top_skirt")
-    build_width = c.get("look", {}).get("build")
+    outfit = lk.get("outfit") or "shirt"
+    female_dress = not c.get("male", True) and outfit in ("dress", "frock", "saree", "top_skirt", "kurti")
+    build_width = lk.get("build")
     torso_width = 11.0 + {"slim": -1.0, "chubby": 3.2}.get(build_width, 1.1)
     mesh.ellipsoid((0, (shoulder_y + hip_y) / 2, 0), (torso_width, 17.0, 8.0), shirt, 12, 7)
     if female_dress:
-        mesh.ellipsoid((0, 53 + body_shift, 0), (15.0, 14.0, 8.0), shirt, 10, 6)
+        # Give dresses and long tops a distinct silhouette at small video sizes.
+        skirt_color = pants if outfit == "top_skirt" else shirt
+        flare = 17.0 if outfit in ("dress", "frock", "top_skirt", "saree") else 13.0
+        mesh.ellipsoid((0, 58 + body_shift, 0), (flare, 11.0, 8.2), skirt_color, 12, 7)
     neck_start = hy + hry - 4.0
     mesh.capsule((0, neck_start, 0), (0, shoulder_y + 1, 0), 4.0, skin, 6)
-    mesh.ellipsoid((0, hy, 0), (hrx, hry, 11.5), skin, 12, 8)
+    head_start = len(mesh.vertices)
+    mesh.ellipsoid((0, hy, 0), (hrx, hry, 11.5), skin, 14, 9)
+    beard = bool(lk.get("beard") or c.get("beard"))
+    mustache = bool(lk.get("mustache") or c.get("mustache"))
+    if beard:
+        mesh.ellipsoid((0, hy + 10.0, 7.2), (8.7, 5.5, 5.4), hair, 10, 6)
+    if mustache:
+        for sx in (-1, 1):
+            mesh.ellipsoid((sx * 2.7, hy + 6.8, 9.2), (3.6, 1.7, 2.3), hair, 8, 5)
     for sx in (-1, 1):
         mesh.ellipsoid((sx * (hrx - 0.6), hy + 1.5, 0.2), (3.0, 4.0, 4.0), skin, 7, 5)
     # Hair cap and side locks add a recognizable profile while keeping a true volume silhouette.
-    mesh.ellipsoid((0, hy - hry * 0.72, -0.4), (hrx * 1.04, hry * 0.47, 11.0), hair, 10, 5)
-    lk = c.get("look") or {}
     hair_style = lk.get("hair") or ("spiky" if c.get("type") == "boy" else "pigtails" if c.get("type") == "girl" else "short")
+    if hair_style not in ("balding", "grandpa"):
+        mesh.ellipsoid((0, hy - hry * 0.72, -0.4), (hrx * 1.04, hry * 0.47, 11.0), hair, 10, 5)
     if hair_style == "spiky":
         for bx, tip_x, top_y, radius in ((-9, -11, hy - hry - 7, 5.2), (-3, -4, hy - hry - 9, 5.8),
                                          (4, 5, hy - hry - 8, 5.2), (10, 12, hy - hry - 5, 4.2)):
@@ -379,6 +406,45 @@ def render_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=
         mesh.ellipsoid((0, hy + 6.5, -8.0), (5.0, 12.0, 5.0), hair, 7, 5)
     elif hair_style == "bun":
         mesh.ellipsoid((0, hy - hry * 0.78, -7.0), (7.0, 7.0, 6.0), hair, 8, 5)
+    elif hair_style == "side":
+        mesh.ellipsoid((-hrx * 0.48, hy - hry * 0.78, 7.0),
+                       (hrx * 0.58, hry * 0.20, 4.0), hair, 9, 5)
+    elif hair_style == "buzz":
+        mesh.ellipsoid((0, hy - hry * 0.78, 1.0), (hrx * 1.02, hry * 0.43, 10.8), hair, 12, 7)
+    elif hair_style in ("balding", "grandpa"):
+        mesh.ellipsoid((-hrx * 0.76, hy - 0.5, -0.3), (3.5, 8.0, 7.0), hair, 7, 5)
+        mesh.ellipsoid((hrx * 0.76, hy - 0.5, -0.3), (3.5, 8.0, 7.0), hair, 7, 5)
+    if lk.get("headband"):
+        mesh.capsule((-hrx * 0.86, hy - hry * 0.48, 8.0), (hrx * 0.86, hy - hry * 0.48, 8.0),
+                     1.35, accent, 8)
+    if c.get("hat"):
+        mesh.ellipsoid((0, hy - hry * 0.82, 0), (hrx * 1.10, 6.0, 12.0), c["hat"], 12, 7)
+        mesh.ellipsoid((0, hy - hry * 0.58, 10.5), (hrx * 1.15, 1.4, 7.0), c["hat"], 12, 5)
+    # Turn the actual head geometry and its normals toward the conversation.
+    # Facial marks below use the same rotation and projection.
+    yaw = math.radians(max(-1.0, min(1.0, float(look))) * 22.0)
+    yc, ys = math.cos(yaw), math.sin(yaw)
+    for index in range(head_start, len(mesh.vertices)):
+        x, y, z, nx, ny, nz, color = mesh.vertices[index]
+        mesh.vertices[index] = (x * yc + z * ys, y, z * yc - x * ys,
+                                nx * yc + nz * ys, ny, nz * yc - nx * ys, color)
+    if outfit == "stripes":
+        stripe = tuple(min(255, int(v * 0.55 + 255 * 0.45)) for v in shirt)
+        for row in (0.38, 0.52, 0.66):
+            yy = shoulder_y + (hip_y - shoulder_y) * row
+            mesh.capsule((-torso_width * 0.72, yy, 8.3), (torso_width * 0.72, yy, 8.3),
+                         0.68, stripe, 8)
+    elif outfit in ("kurta", "kurti"):
+        mesh.capsule((0, shoulder_y + 7, 8.4), (0, hip_y - 5, 8.4), 0.8, accent, 7)
+        for yy in (shoulder_y + 11, shoulder_y + 17, shoulder_y + 23):
+            mesh.ellipsoid((0, yy, 9.0), (0.9, 0.9, 0.7), (245, 226, 168), 6, 4)
+    elif outfit == "saree":
+        mesh.capsule((-torso_width * 0.78, shoulder_y + 5, 8.7),
+                     (torso_width * 0.75, hip_y - 4, 8.7), 1.8, accent, 8)
+    elif outfit in ("jacket", "hoodie"):
+        mesh.capsule((0, shoulder_y + 5, 8.8), (0, hip_y - 3, 8.8), 0.9, accent, 7)
+        mesh.capsule((-5.5, shoulder_y + 5, 8.8), (0, shoulder_y + 11, 9.0), 1.15, accent, 7)
+        mesh.capsule((5.5, shoulder_y + 5, 8.8), (0, shoulder_y + 11, 9.0), 1.15, accent, 7)
 
     for sx in (-1, 1):
         hip_x = sx * 4.3
@@ -393,11 +459,13 @@ def render_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=
             lift = (1.5 + abs(legs) * 0.55) if legs and sx * legs > 0 else 0
             knee_x, knee_y = hip_x + step * 0.55, 80 - lift * 0.5
             ankle_x, ankle_y = hip_x + step, 94 - lift
-        leg_col = skin if female_dress else pants
-        mesh.capsule((hip_x, hip_y - 1, 0), (knee_x, knee_y, 0), 3.7, leg_col, 6)
+        leg_col = skin if (female_dress and outfit != "kurti") or outfit == "shorts" else pants
+        upper_leg_col = pants if outfit == "shorts" else leg_col
+        mesh.capsule((hip_x, hip_y - 1, 0), (knee_x, knee_y, 0), 3.7, upper_leg_col, 6)
         mesh.capsule((knee_x, knee_y, 0), (ankle_x, ankle_y, 0), 3.2, leg_col, 6)
         mesh.ellipsoid((knee_x, knee_y, 0), (3.3, 3.5, 3.3), leg_col, 6, 4)
-        mesh.ellipsoid((ankle_x + sx * 1.2, ankle_y + 2.5, 2.0), (5.2, 2.8, 7.0), (52, 48, 52), 8, 5)
+        shoe = lk.get("shoe") or (52, 48, 52)
+        mesh.ellipsoid((ankle_x + sx * 1.2, ankle_y + 2.5, 2.0), (5.2, 2.8, 7.0), shoe, 8, 5)
 
     arm_pts = {}
     for sx in (-1, 1):
@@ -470,30 +538,67 @@ def render_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=
     unit = base_unit
     d = ImageDraw.Draw(img, "RGBA")
 
-    def face_point(x, y):
+    def garment_point(x, y, z=8.5):
         angle = math.radians(lean)
         dy = y - 62.0
         xx = x * math.cos(angle) - dy * math.sin(angle)
         yy = 62.0 + x * math.sin(angle) + dy * math.cos(angle)
-        return (xx + 48.0) * unit, (yy + 12.0) * unit
+        return _project(xx, yy, z, width, unit)
 
-    eye_dx = 5.0 if kid else 4.5
+    def face_point(x, y):
+        z = 11.5 * math.sqrt(max(0.0, 1.0 - (x / hrx) ** 2 - ((y - hy) / hry) ** 2)) + 0.6
+        return garment_point(x * yc + z * ys, y, z * yc - x * ys)
+
+    eye_style = lk.get("eyes") or "round"
+    eye_scale = {"big": 1.18, "small": 0.78, "dot": 0.62, "sleepy": 0.88}.get(eye_style, 1.0)
+    expression_eye_scale = {"surprised": 1.16, "angry": 0.88, "sad": 0.91,
+                            "laugh": 0.92, "think": 0.96}.get(expr, 1.0)
+    eye_scale *= expression_eye_scale
+    eye_dx = (5.0 if kid else 4.5) * (1.04 if eye_style == "big" else 1.0)
     eye_y = hy - 1.0
     pupil_shift = max(-1.8, min(1.8, look * 1.2))
     for sx in (-1, 1):
         x, y = face_point(sx * eye_dx, eye_y)
-        erx, ery = 3.0 * unit, 3.8 * unit
+        erx, ery = 3.0 * unit * eye_scale, 3.8 * unit * eye_scale
+        if blink or expr == "sleep":
+            d.arc((x - erx, y - ery * 0.2, x + erx, y + ery * 0.7), 0, 180,
+                  fill=(58, 46, 44, 255), width=max(1, int(unit * 0.55)))
+            continue
+        if eye_style == "dot":
+            d.ellipse((x - 2.0 * unit, y - 2.0 * unit, x + 2.0 * unit, y + 2.0 * unit),
+                      fill=(45, 42, 40, 255))
+            continue
         d.ellipse((x - erx, y - ery, x + erx, y + ery), fill=(250, 249, 242, 255),
                   outline=(60, 48, 48, 255), width=max(1, int(unit * 0.45)))
         if not blink:
-            pr = 1.8 * unit
-            cx, cy = x + pupil_shift * unit, y + 0.3 * unit
+            ir = 2.0 * unit * eye_scale
+            shift = max(-erx + ir, min(erx - ir, pupil_shift * unit))
+            ix, iy = x + shift, y + 0.2 * unit
+            d.ellipse((ix - ir, iy - ir, ix + ir, iy + ir), fill=(119, 78, 43, 255))
+            pr = 1.15 * unit * eye_scale
+            cx, cy = ix, iy
             d.ellipse((cx - pr, cy - pr, cx + pr, cy + pr), fill=(42, 43, 48, 255))
             d.ellipse((cx - 0.55 * unit, cy - 0.7 * unit, cx + 0.25 * unit, cy + 0.1 * unit),
                       fill=(255, 255, 255, 255))
         else:
             d.arc((x - erx, y - ery * 0.2, x + erx, y + ery * 0.7), 0, 180,
                   fill=(58, 46, 44, 255), width=max(1, int(unit * 0.55)))
+        if not blink and expr in ("sad", "angry", "think") and eye_style != "dot":
+            # A skin-tone upper lid narrows the eye for concentration and sadness.
+            lid_y = y - ery * (0.18 if expr == "think" else 0.34)
+            d.rectangle((x - erx + 1, y - ery, x + erx - 1, lid_y), fill=skin + (255,))
+            d.arc((x - erx, lid_y - unit, x + erx, y + ery * 0.5), 190, 350,
+                  fill=(75, 54, 49, 255), width=max(1, int(unit * 0.42)))
+    if c.get("glasses") or lk.get("glasses"):
+        frame_color = tuple(max(0, int(v * 0.46)) for v in hair) + (255,)
+        for sx in (-1, 1):
+            x, y = face_point(sx * eye_dx, eye_y)
+            rr = 4.8 * unit * eye_scale / expression_eye_scale
+            d.rounded_rectangle((x - rr, y - rr, x + rr, y + rr), radius=max(2, int(unit * 1.0)),
+                                outline=frame_color, width=max(2, int(unit * 0.7)))
+        lx, ly = face_point(-1.0, eye_y)
+        rx, ry = face_point(1.0, eye_y)
+        d.line((lx, ly, rx, ry), fill=frame_color, width=max(2, int(unit * 0.65)))
     # Scripted expressions must survive the CPU3D path. Sculpt small hair-toned
     # brow strokes above each eye, with distinct inner/outer heights per mood.
     brow_expr = expr or "happy"
@@ -517,42 +622,140 @@ def render_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=
                width=max(2, int(unit * 1.8)), joint="curve")
     # A small shaded nose gives the otherwise flat facial details a clear depth cue.
     nx, ny = face_point(0, hy + 2.8)
-    nrx, nry = 1.55 * unit, 1.05 * unit
+    nose_style = lk.get("nose") or "button"
+    nose_width, nose_height = {"dot": (1.0, 0.9), "button": (1.55, 1.05),
+                               "long": (1.45, 1.8), "wide": (2.25, 1.1)}.get(nose_style, (1.55, 1.05))
+    nrx, nry = nose_width * unit, nose_height * unit
     d.ellipse((nx - nrx, ny - nry, nx + nrx, ny + nry),
               fill=(max(0, skin[0] - 34), max(0, skin[1] - 29), max(0, skin[2] - 25), 255))
+    if lk.get("freckles"):
+        for sx in (-1, 1):
+            for dx, dy in ((-2.0, 0.0), (0.0, -0.8), (2.0, 0.2)):
+                fx, fy = face_point(sx * (eye_dx + 3.0 + dx), hy + 4.2 + dy)
+                r = max(1, unit * 0.48)
+                d.ellipse((fx - r, fy - r, fx + r, fy + r), fill=(131, 79, 57, 190))
+    if lk.get("bindi"):
+        bx, by = face_point(0, hy - 6.0)
+        r = max(2, unit * 0.75)
+        d.ellipse((bx - r, by - r, bx + r, by + r), fill=(177, 45, 55, 255))
+    if lk.get("earrings"):
+        for sx in (-1, 1):
+            ex, ey = face_point(sx * (hrx + 1.1), hy + 5.0)
+            r = max(2, unit * 0.9)
+            d.ellipse((ex - r, ey - r, ex + r, ey + r), fill=(238, 190, 72, 255),
+                      outline=(114, 78, 39, 230), width=max(1, int(unit * 0.28)))
     # Subtle collar and center seam give the low-poly shirt a tailored surface
     # cue at normal playback scale while preserving each character's palette.
     shirt_light = tuple(min(255, int(v * 0.72 + 255 * 0.28)) for v in shirt) + (220,)
-    collar_a = face_point(-5.3, shoulder_y + 5.5)
-    collar_tip = face_point(0, shoulder_y + 9.0)
-    collar_b = face_point(5.3, shoulder_y + 5.5)
+    collar_a = garment_point(-5.3, shoulder_y + 5.5)
+    collar_tip = garment_point(0, shoulder_y + 9.0)
+    collar_b = garment_point(5.3, shoulder_y + 5.5)
     d.line((collar_a, collar_tip, collar_b), fill=shirt_light,
            width=max(1, int(unit * 0.8)), joint="curve")
-    seam_top = face_point(0, shoulder_y + 9.5)
-    seam_bottom = face_point(0, hip_y - 7.5)
+    seam_top = garment_point(0, shoulder_y + 9.5)
+    seam_bottom = garment_point(0, hip_y - 7.5)
     d.line((seam_top, seam_bottom), fill=shirt_light,
            width=max(1, int(unit * 0.42)))
+    garment_line = tuple(max(0, int(v * 0.72)) for v in shirt) + (210,)
+    if outfit in ("shirt", "kurta", "kurti", "jacket", "hoodie"):
+        # A narrow placket and tiny buttons make plain tops read as tailored
+        # garments; all coordinates scale with the character's sprite size.
+        placket_top = shoulder_y + (8.5 if outfit == "shirt" else 10.0)
+        placket_bottom = min(hip_y - 5.5, placket_top + (10.0 if outfit == "shirt" else 14.0))
+        p0 = garment_point(0.7, placket_top)
+        p1 = garment_point(0.7, placket_bottom)
+        d.line((p0, p1), fill=garment_line, width=max(1, int(unit * 0.42)))
+        if outfit in ("shirt", "kurta", "kurti"):
+            for button_y in (placket_top + 2.5, placket_top + 6.0, placket_top + 9.5):
+                if button_y < placket_bottom:
+                    bx, by = garment_point(-0.9, button_y)
+                    br = max(1.0, unit * 0.48)
+                    d.ellipse((bx - br, by - br, bx + br, by + br), fill=(246, 225, 174, 245))
+        if outfit == "shirt":
+            # Small chest pocket gives otherwise plain shirts a distinct cue.
+            px, py = garment_point(-torso_width * 0.43, shoulder_y + 15.0)
+            pw, ph = 3.1 * unit, 3.5 * unit
+            d.line((px - pw, py - ph, px + pw, py - ph, px + pw, py + ph,
+                    px - pw, py + ph, px - pw, py - ph), fill=garment_line,
+                   width=max(1, int(unit * 0.45)), joint="curve")
+    if female_dress:
+        hem_y = 68.0 + body_shift
+        left_hem = garment_point(-flare * 0.72, hem_y)
+        right_hem = garment_point(flare * 0.72, hem_y)
+        d.line((left_hem, right_hem), fill=shirt_light, width=max(1, int(unit * 0.65)))
     mx, my = face_point(0, hy + 7.5)
-    if mouth:
-        opening = 1.45 if expr == "surprised" else 1.0
-        mh = (1.8 + mouth * 0.7) * opening * unit
-        mw = (2.4 + mouth * 0.5) * unit
-        d.ellipse((mx - mw, my - mh, mx + mw, my + mh), fill=(82, 35, 40, 255),
-                  outline=(55, 38, 42, 255), width=max(1, int(unit * 0.35)))
+    if mouth and viseme == "closed":
+        d.line((mx - 2.8 * unit, my, mx + 2.8 * unit, my),
+               fill=(89, 42, 43, 255), width=max(1, int(unit * 0.6)))
+    elif mouth:
+        opening = {"surprised": 1.55, "laugh": 1.22, "sad": 0.8, "angry": 0.9}.get(expr, 1.0)
+        profile_mouth = lk.get("mouth") or "smile"
+        mw = (3.1 if profile_mouth == "grin" or expr == "laugh" else
+              2.2 if profile_mouth == "smirk" else 2.6) * unit
+        mh = (1.8 + mouth * (0.7 if profile_mouth != "grin" else 0.85)) * opening * unit
+        if viseme == "round":
+            mw, mh = mw * 0.72, mh * 1.08
+        elif viseme == "wide":
+            mw, mh = mw * 1.25, mh * 0.62
+        elif viseme == "teeth":
+            mw, mh = mw * 1.1, mh * 0.4
+        # Keep the opening within the lower face even for strong surprise and
+        # loud speech; the old multiplier could extend below the chin.
+        mh = min(mh, 4.0 * unit)
+        if expr == "surprised":
+            d.ellipse((mx - mw * 0.78, my - mh, mx + mw * 0.78, my + mh),
+                      fill=(75, 31, 39, 255), outline=(55, 38, 42, 255),
+                      width=max(1, int(unit * 0.4)))
+        elif profile_mouth == "smirk" and expr not in ("sad", "angry"):
+            # Lift one corner so a resting smirk is visibly different from a smile.
+            d.polygon(((mx - mw, my - mh * 0.25), (mx + mw, my - mh),
+                       (mx + mw, my + mh * 0.75), (mx - mw, my + mh * 0.5)),
+                      fill=(82, 35, 40, 255))
+            d.line((mx - mw, my - mh * 0.25, mx + mw, my - mh),
+                   fill=(55, 38, 42, 255), width=max(1, int(unit * 0.35)))
+        else:
+            d.ellipse((mx - mw, my - mh, mx + mw, my + mh), fill=(82, 35, 40, 255),
+                      outline=(55, 38, 42, 255), width=max(1, int(unit * 0.35)))
+            if expr == "laugh" and mouth > 1:
+                tooth_h = max(1.0, mh * 0.34)
+                d.rounded_rectangle((mx - mw * 0.62, my - mh * 0.68, mx + mw * 0.62,
+                                     my - mh * 0.68 + tooth_h), radius=max(1, int(unit * 0.25)),
+                                    fill=(255, 246, 224, 255))
     else:
-        d.arc((mx - 4 * unit, my - 2 * unit, mx + 4 * unit, my + 4 * unit), 5, 175,
-              fill=(89, 42, 43, 255), width=max(1, int(unit * 0.55)))
-    for sx in (-1, 1):
-        cx, cy = face_point(sx * hrx * 0.88, hy + 2)
-        rr = 2.0 * unit
-        d.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=skin)
+        profile_mouth = lk.get("mouth") or "smile"
+        if expr in ("sad", "angry"):
+            d.arc((mx - 3.5 * unit, my - 0.5 * unit, mx + 3.5 * unit, my + 5.0 * unit),
+                  195, 345, fill=(89, 42, 43, 255), width=max(1, int(unit * 0.7)))
+        elif expr == "surprised":
+            rr = max(1.5 * unit, 2.2 * unit)
+            d.ellipse((mx - rr, my - rr * 1.25, mx + rr, my + rr * 1.25),
+                      fill=(78, 34, 40, 255), outline=(55, 38, 42, 255),
+                      width=max(1, int(unit * 0.35)))
+        elif expr in ("think", "sleep"):
+            d.line((mx - 3.0 * unit, my + 0.7 * unit, mx + 3.0 * unit, my + 0.7 * unit),
+                   fill=(89, 42, 43, 255), width=max(1, int(unit * 0.65)))
+        elif profile_mouth == "smirk":
+            d.line((mx - 3.2 * unit, my + 1.0 * unit, mx + 3.6 * unit, my - 1.2 * unit),
+                   fill=(89, 42, 43, 255), width=max(1, int(unit * 0.7)))
+        else:
+            d.arc((mx - (4.4 if profile_mouth == "grin" else 3.5) * unit, my - 2 * unit,
+                   mx + (4.4 if profile_mouth == "grin" else 3.5) * unit, my + 4 * unit), 5, 175,
+                  fill=(89, 42, 43, 255), width=max(1, int(unit * 0.55)))
     if hold:
-        # Readable low-poly hand-held token, anchored at the acting hand.
+        # Reuse the same recognizable props as the vector renderer, projected
+        # at the solved hand position instead of replacing everything by a box.
+        from held_props import draw_held
         hpt = arm_pts[1 if side >= 0 else -1][2]
-        x, y = face_point(hpt[0], hpt[1])
-        d.rounded_rectangle((x - 5 * unit, y - 6 * unit, x + 5 * unit, y + 5 * unit),
-                            radius=max(1, int(unit)), fill=(202, 142, 82, 255), outline=(53, 42, 39, 255),
-                            width=max(1, int(unit * 0.35)))
+        def prop_point(x, y):
+            return garment_point(x, y, hpt[2] if len(hpt) > 2 else 0.0)
+        def prop_ellipse(x, y, rx, ry, color, outline=(53, 42, 39), **kwargs):
+            a, b = prop_point(x - rx, y - ry), prop_point(x + rx, y + ry)
+            d.ellipse((min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])),
+                      fill=color, outline=outline, width=max(1, int(unit * 0.4)))
+        draw_held(d, prop_point, prop_ellipse, unit, hold, hpt[:2], side, accent, (53, 42, 39))
+        x, y = prop_point(hpt[0], hpt[1])
+        d.ellipse((x - 1.1 * unit, y - 1.7 * unit, x + 1.1 * unit, y + 0.6 * unit),
+                  fill=skin, outline=tuple(int(v * 0.7) for v in skin), width=max(1, int(unit * 0.3)))
     # A restrained warm contour separates the low-poly silhouette from bright backgrounds.
     alpha = img.getchannel("A")
     edge = ImageChops.subtract(alpha.filter(ImageFilter.MaxFilter(3)),

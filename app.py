@@ -523,9 +523,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"image": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(),
                         "understood": plan["understood"], "notes": plan["warnings"], "style": plan.get("style"),
                         "storyboard": structured,
-                        "cast": {n: {"type": c["type"], "voice": (c.get("opts") or {}).get("voice") or ""}
+                        "cast": {n: {"type": c["type"], "voice": (c.get("opts") or {}).get("voice") or "",
+                                     "appearance": cartoon.appearance_options(c)}
                                  for n, c in plan["characters"].items()},
-                        "types": list(cartoon.TYPES), "language": lang})
+                        "types": list(cartoon.TYPES), "looks": cartoon.LOOK_CHOICES, "language": lang})
         elif u.path == "/library/rename":
             name, path = self._out_file(data.get("file") or "")
             new = safe_name(re.sub(r"\.mp4$", "", data.get("to") or "")) + ".mp4"
@@ -705,7 +706,7 @@ To show a picture in a scene, use the Add image button. It inserts an image line
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let voices = [], cast = {}, castTypes = [], castLang = 'en-IN', logoPath = '', musicPath = '';
+let voices = [], cast = {}, castTypes = [], castLooks = {}, castLang = 'en-IN', logoPath = '', musicPath = '';
 async function loadVoices(){
   try{
     const r = await fetch('/voices'); const d = await r.json();
@@ -803,8 +804,17 @@ async function libAction(a, f){
   if(a==='play') return show(f, true, true);
   if(a==='load'){ const m = await (await fetch('/meta/'+encodeURIComponent(f))).json(); if(m.error) return alert(m.error);
     if(m.mode==='cartoon'){ document.querySelector('.tab[data-tab=cartoon]').click(); $('cscript').value=m.script; $('cname').value=m.name||'my-cartoon';
-      ['language:clang','size:csize','background:cbg','animation:canim','kind:ckind'].forEach(p=>{const [k,id]=p.split(':'); if(m[k]) $(id).value=m[k];}); }
-    else { document.querySelector('.tab[data-tab=slides]').click(); $('script').value=m.script; }
+      ['language:clang','size:csize','background:cbg','animation:canim','kind:ckind','character_style:ccharstyle','music:cmusic'].forEach(p=>{const [k,id]=p.split(':'); if(m[k]!==undefined) $(id).value=m[k];});
+      cast = Object.fromEntries(Object.entries(m.cast||{}).map(([name,value])=>[name,{...value,changed:true}]));
+      $('castbox').hidden=true;
+      logoPath=m.logo||''; musicPath=m.music_file||'';
+      $('logoname').textContent=logoPath ? logoPath.split(/[\\/]/).pop() : 'No logo';
+      $('musicname').textContent=musicPath ? musicPath.split(/[\\/]/).pop() : '';
+      $('intro').value=m.intro||''; $('outro').value=m.outro||''; saveSettings(); }
+    else { document.querySelector('.tab[data-tab=slides]').click(); $('script').value=m.script;
+      ['name:name','rate:rate','size:size','theme:theme'].forEach(p=>{const [k,id]=p.split(':'); if(m[k]!==undefined) $(id).value=m[k];});
+      if(m.voice){ if(![...$('voice').options].some(o=>o.value===m.voice)) $('voice').add(new Option(m.voice,m.voice)); $('voice').value=m.voice; }
+      $('tc').value=m.title_card===false?'0':'1'; }
     return; }
   if(a==='rename'){ const to = prompt('New name for '+f, f.replace(/\.mp4$/,'')); if(!to) return;
     const d = await post('/library/rename',{file:f,to}); if(d.error) alert(d.error); return refreshList(); }
@@ -893,7 +903,7 @@ function startJob(body, btn){
     watchJob(d.job, btn);
   }).catch(e=>{ forgetJob(); $('canceljob').hidden=true; btn.disabled=false; setProgress(0,'Could not submit job'); $('log').textContent=String(e); });
 }
-function castChanges(){ const out={}; Object.entries(cast).forEach(([n,c])=>{ if(c.changed) out[n]={type:c.type, voice:c.voice}; }); return out; }
+function castChanges(){ const out={}; Object.entries(cast).forEach(([n,c])=>{ if(c.changed) out[n]={type:c.type, voice:c.voice, appearance:c.appearance||{}}; }); return out; }
 function cartoonBody(){ return {mode:'cartoon', name:$('cname').value, script:$('cscript').value, language:$('clang').value,
   size:$('csize').value, background:$('cbg').value, kind:$('ckind').value, music:$('cmusic').value, music_file:musicPath,
   animation:$('canim').value, character_style:$('ccharstyle').value, cast:castChanges(), logo:logoPath,
@@ -907,9 +917,18 @@ function drawCast(){
   const lv = voices.filter(v => v.locale===castLang);
   const other = voices.filter(v => v.locale!==castLang && /-IN$|en-US|en-GB/.test(v.locale));
   const vopt = (sel) => `<option value="">Automatic</option>` + [...lv, ...other].map(v=>`<option value="${v.name}" ${v.name===sel?'selected':''}>${v.name.replace('Neural','')} (${v.gender})</option>`).join('');
+  const appearanceEditor = n => {
+    const c=cast[n], a=c.appearance||{};
+    const colors=['shirt','pants','skin','hair'].map(k=>`<label>${esc(k)}<input type="color" data-n="${esc(n)}" data-appearance="${k}" value="${esc(a[k]||'#808080')}"></label>`).join('');
+    const select=(key,label,values)=>`<label>${label}<select data-n="${esc(n)}" data-appearance="${key}">${values.map(v=>`<option value="${esc(v)}" ${a[key]===v?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;
+    return `<details><summary>Appearance</summary><div class="row">${colors}${select('hairstyle','Hairstyle',(castLooks.hair||{})[c.type]||['short'])}${select('outfit','Outfit',(castLooks.outfit||{})[c.type]||['uniform'])}${select('glasses','Glasses',['no','yes'])}${select('hat','Hat',[...new Set(['none',a.hat||'none','red','blue','green','yellow'])])}</div></details>`;
+  };
   $('casttable').innerHTML = names.map(n=>`<tr><td>${esc(n)}</td><td><select data-n="${esc(n)}" data-k="type">${castTypes.map(t=>`<option ${t===cast[n].type?'selected':''}>${t}</option>`).join('')}</select></td>
-    <td><select data-n="${esc(n)}" data-k="voice">${vopt(cast[n].voice)}</select></td></tr>`).join('');
-  $('casttable').querySelectorAll('select').forEach(s => s.onchange = () => { const c=cast[s.dataset.n]; c[s.dataset.k]=s.value; c.changed=true; });
+    <td><select data-n="${esc(n)}" data-k="voice">${vopt(cast[n].voice)}</select>${appearanceEditor(n)}</td></tr>`).join('');
+  $('casttable').querySelectorAll('select,input').forEach(s => s.onchange = () => { const c=cast[s.dataset.n];
+    if(s.dataset.appearance){ c.appearance=c.appearance||{}; c.appearance[s.dataset.appearance]=s.value; }
+    else c[s.dataset.k]=s.value;
+    c.changed=true; });
 }
 $('cprev').onclick = async () => {
   $('cprev').disabled = true; setProgress(5, $('cbg').value!=='drawn' ? 'Reading the script and painting the first background (about 10 seconds)...' : 'Reading the script...');
@@ -918,8 +937,8 @@ $('cprev').onclick = async () => {
     if(d.error){ $('log').innerHTML = '<span class="err">'+esc(d.error)+'</span>'; setProgress(0,'Error: '+d.error); return; }
     $('result').innerHTML = '<div id="preview"><img src="'+d.image+'"></div>';
     const keep = castChanges();
-    cast = {}; Object.entries(d.cast).forEach(([n,c])=>{ cast[n] = keep[n] ? {...keep[n], changed:true} : {type:c.type, voice:c.voice}; });
-    castTypes = d.types; castLang = d.language; drawCast();
+    cast = {}; Object.entries(d.cast).forEach(([n,c])=>{ cast[n] = {...c,changed:!!keep[n]}; });
+    castTypes = d.types; castLooks = d.looks||{}; castLang = d.language; drawCast();
     setProgress(100, (d.style==='poem' ? 'Read as a poem. ' : '') + 'Preview ready.' +
       ($('cbg').value!=='drawn' ? ' The scene pictures are being painted now, so Create will be faster.' : ''));
     $('log').textContent = 'Characters: ' + (Object.entries(d.cast).map(([n,c])=>n+' ('+c.type+')').join(', ')||'none (narrator only)') + (d.notes.length ? '\nNotes:\n- '+d.notes.join('\n- ') : '');

@@ -34,7 +34,7 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | C01 | Same character across 10 scenes | Consistent appearance | [~] Same profile values checked across 10 parsed scenes; rendered-frame review remains |
 | C02 | Multiple boys with different names | Visually distinguishable characters | [x] 720p preview frame shows three boys with distinct outfits and hair |
 | C03 | Child and adult together | Appropriate height and proportions | [x] 720p preview frame shows child and adult character scales differentiated |
-| C04 | Character changing clothes | Changes only when specified | [ ] Not run |
+| C04 | Character changing clothes | Changes only when specified | [~] Explicit changes/reset and English/Hindi cues tested; colors persist across scenes without mutating identity; broader video review remains |
 | C05 | Character disappearing and returning | Original appearance restored | [~] Shared profile identity checked across repeated scenes; rendered re-entry not reviewed |
 | C06 | Character with glasses or accessories | Accessories remain consistent | [~] Glasses and hat fields survive profile creation; rendered output not reviewed |
 | C07 | Seven characters in one scene | No unintended overlap or missing speakers | [x] 720p preview frame shows all seven visible with separate positions |
@@ -52,9 +52,9 @@ This is the tracked acceptance checklist for quality, intelligence, performance 
 | A04 | Sleeping | Correct bed position and blanket coverage | [x] Reviewed 720p frame shows the character's head on the pillow and blanket covering the body |
 | A05 | Waking up | Natural transition from sleeping | [x] Wake state exits sleep; reviewed 720p mid-transition frame shows the character sitting up from the bed |
 | A06 | Holding a book | Book remains attached to the hand | [x] Staging state retains the book and a reviewed 720p frame shows a colored cover and pages held against the hand |
-| A07 | Two characters interacting | Correct proximity and orientation | [~] 720p frame shows Ravi close to Priya after walk-to; both remain front-facing, so orientation toward the other character is not demonstrated |
-| A08 | Speaking | Mouth movement synchronized with audio | [ ] Not run |
-| A09 | Facial expressions | Emotion matches context | [ ] Not run |
+| A07 | Two characters interacting | Correct proximity and orientation | [~] CPU3D heads turn toward live actor positions; rendered approach and explicit object transfer tested; full-body orientation and exact hand contact remain limited |
+| A08 | Speaking | Mouth movement synchronized with audio | [~] Real Hindi speech supplies word-timed shape hints with measured amplitude gating; phoneme-level alignment/listening review remains |
+| A09 | Facial expressions | Emotion matches context | [~] CPU3D sprites for six emotions were compared; full-frame happy/surprised render integration differs as expected; full video timing/context review remains |
 | A10 | Entering and exiting | Correct direction and scene continuity | [x] Reviewed 720p frames show entry from the doorway and exit moving back to the doorway before disappearing |
 
 Review animation at normal speed and inspect individual frames wherever problems appear.
@@ -222,6 +222,7 @@ The attachment supplied the category count but no six individual interface cases
 - Phase 9 playback check: the library Play button now starts the selected MP4; browser verification showed playback advancing with `muted=false` and volume 1. FFprobe found a 44.1 kHz AAC track; decoded audio measured mean volume -18.3 dBFS and peak -2.3 dBFS.
 - Audio diagnosis: a decoded first dialogue segment from the MP4 had an RMS envelope correlation of 1.000 with its cached TTS waveform. The track contains TTS, although the user's audible output remains unconfirmed on their device.
 - Spoken action regression: `walk around ... and wave` now retains both walk and wave tags. A reviewed 720p render shows a lateral walking step with the wave; unit coverage verifies the walk tag changes the rendered frame.
+- CPU3D visual pass: profile-specific hair, clothing silhouettes/details, irises and resting/open mouth variants are covered by deterministic sprite tests. Emotion sprites now change eye shape, brows and mouth for happy, sad, angry, surprised, thinking and laughing; a 320×180 CPU3D full-frame smoke comparison confirmed happy and surprised dialogue render differently. Full rendered-video emotion/context review remains open.
 - Reviewed 720p frames for chair sitting, sleeping, waking, book holding, character approach and entry/exit; the A07 front-facing orientation limitation remains recorded.
 
 ## Test environment record

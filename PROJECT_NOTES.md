@@ -1,5 +1,8 @@
 # Script to Video — Project Notes
 
+The dated sections below include historical behavior. See section 15 and the
+[verification checklist](TESTING_CHECKLIST.md) for the latest implementation and its remaining limits.
+
 A local app that turns a written script into an MP4 video with voices.
 Location: `~/script2video` · Runs on this computer · Opens in the browser at http://localhost:8765
 
@@ -333,3 +336,28 @@ New module `staging.py`: a small 2.5D stage per scene, driven only by what the s
 - **Dark scenes** ("dark classroom", "dark corridor", "moonlight", "spooky", "flashlight") ask the AI for a dark,
   night-time picture (no more "sunny daylight" in the prompt); characters then get darker by the light matching.
 - No "Zzz" while a sleeping character is talking.
+
+## 15. CPU character continuity and editor (2026-12-23)
+
+- Explicit character options survive story preparation; previously the cast-list parser discarded them.
+- CPU3D supports profile-driven face/outfit details, hats, properly closed blinking eyes,
+  actual head yaw, and camera-centered perspective shared by meshes and facial details.
+- Expressions transition over 250 ms using seekable timeline state. TTS word boundaries
+  guide inexpensive English/Hindi spelling-based mouth shapes, gated by the audio envelope.
+  This is an approximation, not a phoneme model.
+- Pose caching includes the complete visual profile. Compositing a carried pet no longer
+  mutates the reusable actor sprite. Generic animal mentions reuse declared named pets.
+- `wear` changes a costume without changing identity; `wear reset` restores it. Simple
+  affirmative clothing-change narration is recognized in English and Hindi.
+- Held items use shared recognizable drawings in both render styles. Ownership persists
+  across scenes, `give NAME` transfers an item to an empty-handed recipient, and released
+  pets become visible again. Passing poses are stylized; exact finger-to-object contact is not guaranteed.
+- Preview provides visual appearance controls. Loading a saved cartoon restores cast,
+  rendering, music and branding settings rather than just the script and basic options.
+- New modules: [wardrobe.py](wardrobe.py), [speech_motion.py](speech_motion.py),
+  [held_props.py](held_props.py). Linux/Windows deterministic CI is configured; Windows
+  results are not yet available locally.
+- The original nine-phase plan is **not fully complete**. Remaining work includes broader
+  gait/collision validation, precise phoneme alignment, offline TTS evaluation, selective scene
+  rendering/checkpoints, the full project/storyboard editing workflow, long-video benchmarks,
+  and Windows end-to-end validation. Current evidence is tracked separately from implementation.

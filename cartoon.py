@@ -41,6 +41,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 import script2video as s2v
+from held_props import draw_held as _draw_held
 
 SR = 24000                 # audio sample rate
 TTS_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "tts")
@@ -87,7 +88,7 @@ BACKGROUNDS = ("park", "street", "parking", "city", "office", "home", "classroom
                "hospital", "shop", "kitchen", "restaurant", "village", "beach", "forest", "busstop", "bedroom")
 HEADER_KEYS = ("title", "language", "narrator", "character", "scene", "voice", "style", "music", "sfx", "stage")
 STAGE_ACTS = ("sleep", "lie", "wake", "sit", "stand", "enter", "exit", "walkto", "bend", "run", "walk",
-              "write", "hold", "release", "drop", "plant", "water")
+              "write", "hold", "release", "drop", "plant", "water", "wear", "give")
 OUTLINE = (45, 38, 45)
 
 
@@ -229,6 +230,13 @@ def parse(text):
                 i = acts[0]
                 who = " ".join(parts[:i]).upper()
                 tgt = " ".join(parts[i + 1:])
+                if parts[i].lower() == "wear":
+                    import wardrobe
+                    try:
+                        wardrobe.parse_change(tgt, COLORS, {v for values in LOOK_CHOICES["outfit"].values() for v in values})
+                    except ValueError as error:
+                        warnings.append("Clothing change for %s: %s" % (who, error))
+                        continue
                 tgt = tgt.lower() if tgt.lower() in ("bed", "door", "chair", "desk", "board", "sofa", "bench", "plant") or \
                     tgt.lower() in ("cup", "book", "phone", "ball", "bag", "flower", "pillow", "glass", "letter",
                                     "plate", "umbrella") else tgt.upper()
@@ -322,66 +330,18 @@ def _shade(result):
         return result
 
 
-def _draw_held(d, P, ell, u, item, hand, side, accent, outline):
-    """Something held in the hand, drawn at the hand (in the character's own units)."""
-    hx, hy = hand
-    w1 = max(1, int(0.5 * u))
-
-    def box(x0, y0, x1, y1):
-        a, b = P(x0, y0), P(x1, y1)
-        return [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
-    if item in ("cup", "glass"):
-        col = (250, 250, 250) if item == "cup" else (200, 230, 250, 200)
-        d.rounded_rectangle(box(hx - 2.6, hy - 6.5, hx + 2.6, hy + 0.5), radius=1.2 * u * 2, fill=col,
-                            outline=outline, width=w1)
-        if item == "cup":
-            d.arc(box(hx + 1.8, hy - 5, hx + 4.6, hy - 1.5), 270, 90, fill=outline, width=w1)
-            d.ellipse(box(hx - 2.2, hy - 7, hx + 2.2, hy - 5.6), fill=(120, 70, 40))
-    elif item in ("book", "letter"):
-        if item == "book":
-            # A visible cover and inset pages make this read as a book at preview
-            # size, while keeping the whole prop anchored to the character's hand.
-            left, top, right, bottom = hx - 5.2, hy - 8.5, hx + 5.2, hy + 0.5
-            d.rounded_rectangle(box(left, top, right, bottom), radius=max(1, u), fill=accent,
-                                outline=outline, width=w1)
-            d.rectangle(box(hx - 3.8, top + 1.4, right - 1.2, bottom - 1.3), fill=(250, 247, 226),
-                        outline=outline, width=w1)
-            d.line([P(hx - 4.3, top + 0.5), P(hx - 4.3, bottom - 0.5)], fill=outline, width=w1)
-            for row in (top + 3.2, top + 4.6, top + 6.0):
-                d.line([P(hx - 2.9, row), P(right - 2.1, row)], fill=(110, 125, 150), width=w1)
-        else:
-            d.rectangle(box(hx - 4.5, hy - 6, hx + 4.5, hy + 0.5), fill=(250, 250, 240),
-                        outline=outline, width=w1)
-    elif item == "phone":
-        d.rounded_rectangle(box(hx - 1.8, hy - 6, hx + 1.8, hy + 0.5), radius=0.8 * u * 2, fill=(40, 40, 50),
-                            outline=outline, width=w1)
-        d.rectangle(box(hx - 1.2, hy - 5.2, hx + 1.2, hy - 0.4), fill=(120, 190, 240))
-    elif item == "ball":
-        ell(hx, hy - 3.5, 3.6, 3.6, (230, 70, 60))
-        d.arc(box(hx - 3.6, hy - 5, hx + 3.6, hy - 2), 0, 180, fill=(255, 255, 255), width=w1)
-    elif item == "bag":
-        d.rounded_rectangle(box(hx - 4, hy, hx + 4, hy + 8), radius=1.5 * u * 2, fill=accent, outline=outline,
-                            width=w1)
-        d.arc(box(hx - 2.5, hy - 2.5, hx + 2.5, hy + 2), 180, 360, fill=outline, width=w1)
-    elif item == "flower":
-        d.line([P(hx, hy + 1), P(hx, hy - 9)], fill=(60, 150, 70), width=max(1, int(0.8 * u)))
-        for a in range(0, 360, 72):
-            r = math.radians(a)
-            ell(hx + 1.6 * math.cos(r), hy - 10 + 1.6 * math.sin(r), 1.3, 1.3, (240, 90, 140), outline=None)
-        ell(hx, hy - 10, 0.9, 0.9, (250, 210, 60), outline=None)
-    elif item == "pillow":
-        d.rounded_rectangle(box(hx - 6, hy - 5, hx + 6, hy + 2), radius=2 * u * 2, fill=(250, 250, 250),
-                            outline=outline, width=w1)
-    elif item == "plate":
-        ell(hx, hy - 1, 5.5, 1.6, (250, 250, 250))
-        ell(hx, hy - 2, 2.5, 1.2, (230, 150, 60), outline=None)
-    elif item == "umbrella":
-        d.line([P(hx, hy + 1), P(hx, hy - 18)], fill=outline, width=max(1, int(0.8 * u)))
-        d.pieslice(box(hx - 10, hy - 24, hx + 10, hy - 12), 180, 360, fill=accent, outline=outline, width=w1)
+def _visual_key(value):
+    """Hashable appearance snapshot; names alone do not identify customized sprites."""
+    if isinstance(value, dict):
+        return tuple((key, _visual_key(item)) for key, item in sorted(value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_visual_key(item) for item in value)
+    return value
 
 
 def draw_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=0, side=1, legs=0, head_dy=0,
-                   pose="stand", lean=0.0, hold=None, character_style="vector"):
+                   pose="stand", lean=0.0, hold=None, character_style="vector",
+                   previous_expr=None, expression_mix=1.0, viseme=None):
     """Return (RGBA sprite, anchor_x, anchor_y) - anchor is the point between the feet.
     arm: rest | point | think | reach | ("wave", angle) | ("clap", 0/1) | ("dance", -1/1) | ("write", 0..3)
          | ("tail", angle) for animals
@@ -390,10 +350,24 @@ def draw_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=0,
     hold: an object in the hand (cup, book, phone, ball, bag, flower, pillow, glass, letter, plate, umbrella)
     expr "sleep": eyes closed, calm mouth"""
     lean = int(round(lean / 3.0)) * 3
-    key = (c["name"], h_px, mouth, blink, expr, arm, look, side, legs, head_dy, pose, lean, hold,
-           character_style)
+    appearance = _visual_key({k: c.get(k) for k in (
+        "type", "skin", "shirt", "pants", "hair_c", "kid", "male", "old", "animal", "ghost",
+        "accent", "glasses", "hat", "look")})
+    expression_mix = round(max(0.0, min(1.0, expression_mix)) * 8) / 8
+    key = (c["name"], appearance, h_px, mouth, blink, expr, arm, look, side, legs, head_dy, pose, lean, hold,
+           character_style, previous_expr, expression_mix, viseme)
     if key in _sprite_cache:
         return _sprite_cache[key]
+    if previous_expr != expr and expression_mix < 1 and expr != "sleep":
+        old = draw_character(c, h_px, mouth, blink, previous_expr, arm, look, side, legs, head_dy,
+                             pose, lean, hold, character_style, viseme=viseme)
+        new = draw_character(c, h_px, mouth, blink, expr, arm, look, side, legs, head_dy,
+                             pose, lean, hold, character_style, viseme=viseme)
+        result = (Image.blend(old[0], new[0], expression_mix), new[1], new[2])
+        if len(_sprite_cache) > 3000:
+            _sprite_cache.clear()
+        _sprite_cache[key] = result
+        return result
     if c.get("ghost"):
         result = _shade(draw_ghost(c, h_px, mouth, blink, expr, arm, look, side, head_dy))
         if len(_sprite_cache) > 3000:
@@ -409,7 +383,7 @@ def draw_character(c, h_px, mouth=0, blink=False, expr=None, arm="rest", look=0,
     if character_style == "cpu3d":
         import mesh3d
         result = mesh3d.render_character(c, h_px, mouth, blink, expr, arm, look, side, legs, head_dy,
-                                         pose, lean, hold)
+                                         pose, lean, hold, viseme=viseme)
         if len(_sprite_cache) > 3000:
             _sprite_cache.clear()
         _sprite_cache[key] = result
@@ -1751,6 +1725,8 @@ def build_timeline(plan, W, H, workdir=None, progress=print, fake_audio=False):
             ref = np.percentile(rms[rms > 0], 90) if (rms > 0).any() else 1
             lv = rms / max(ref, 1)
             s["levels"] = np.digitize(lv, [0.12, 0.35, 0.65])
+            from speech_motion import timed_visemes
+            s["visemes"] = timed_visemes(s.get("words"), s["levels"], FPS)
     # --- layout in time
     scenes = [{"bg": sc["bg"], "start": 0, "end": 0, "cast": [], "desc": sc.get("desc", ""), "enter": [],
                "text": " ".join(l["text"] for l in sc["lines"])} for sc in plan["scenes"]]
@@ -1942,6 +1918,48 @@ class Renderer:
             scene: [segment["start"] for segment in segments]
             for scene, segments in self._segments_by_scene.items()
         }
+        self._expressions = {}
+        self._expression_starts = {}
+        for segment in self.tl.get("segs", []):
+            if not segment.get("speaker") or segment.get("card") or segment.get("sfx"):
+                continue
+            key = (segment["scene"], segment["speaker"])
+            events = self._expressions.setdefault(key, [])
+            previous = events[-1][2] if events else None
+            current = segment.get("expr")
+            if previous != current:
+                events.append((segment["start"], previous, current))
+        self._expression_starts = {key: [event[0] for event in events]
+                                   for key, events in self._expressions.items()}
+        self._costumes = {}
+        self._costume_starts = {}
+        characters = getattr(self, "plan", {}).get("characters", {})
+        import wardrobe
+        for segment in self.tl.get("segs", []):
+            for event in segment.get("stage") or []:
+                name = event.get("who")
+                if event.get("act") != "wear" or name not in characters:
+                    continue
+                changes = wardrobe.parse_change(event.get("target", ""), COLORS,
+                                                 {v for values in LOOK_CHOICES["outfit"].values() for v in values})
+                events = self._costumes.setdefault(name, [])
+                previous = events[-1][1] if events else characters[name]
+                current = characters[name] if changes.get("reset") else wardrobe.apply_change(previous, changes)
+                events.append((segment["start"], current))
+        self._costume_starts = {name: [event[0] for event in events] for name, events in self._costumes.items()}
+
+    def _appearance_at(self, name, t):
+        index = bisect_right(self._costume_starts.get(name, []), t) - 1
+        return self._costumes[name][index][1] if index >= 0 else self.plan["characters"][name]
+
+    def _expression_at(self, scene, name, t):
+        """Seekable expression transition, independent of frame order or worker."""
+        key = (scene, name)
+        index = bisect_right(self._expression_starts.get(key, []), t) - 1
+        if index < 0:
+            return None, None, 1.0
+        start, previous, current = self._expressions[key][index]
+        return current, previous, _ease((t - start) / 0.25)
 
     # ---------------------------------------------------------------- set-up
     def _pick_dancers(self):
@@ -2057,23 +2075,21 @@ class Renderer:
                         n_ = len(sg["stage"])
                         step = min(1.2, sg.get("dur", 2.0) / max(1, n_))
                         for i_, e in enumerate(sg["stage"]):     # in the order the sentence tells them
+                            if e["act"] == "wear":
+                                continue
                             events.append(dict(e, t=sg["start"] + i_ * step, dur=sg.get("dur", 2.0)))
-                # Carryable animals persist into later scenes. Recreate the
-                # hold state at each scene boundary until a release/drop cue.
+                # Carry resolved ownership, including transfers and ordinary
+                # props, across scenes. Use evaluated state so late actions
+                # beyond the scene boundary cannot take effect early.
                 carried = {}
-                for sg in self.tl["segs"]:
-                    if sg["scene"] >= si:
-                        break
-                    for event in sg.get("stage") or []:
-                        target = event.get("target")
-                        if event.get("act") == "hold" and target in self.plan["characters"] and \
-                                self.plan["characters"][target].get("animal"):
-                            carried[event["who"]] = target
-                        elif event.get("act") in ("drop", "release", "put"):
-                            carried.pop(event["who"], None)
                 scene_start = self.tl["scenes"][si]["start"]
+                previous_stage = self.stage(si - 1) if si > 0 else None
+                if previous_stage is not None:
+                    carried = {who: previous_stage.held_item(who, scene_start - 1e-6)
+                               for who in previous_stage.hold}
                 for who, target in carried.items():
-                    events.append({"who": who, "act": "hold", "target": target, "t": scene_start, "dur": 0.0})
+                    if target:
+                        events.append({"who": who, "act": "hold", "target": target, "t": scene_start, "dur": 0.0})
                 if events and os.environ.get("S2V_NO_STAGING", "") not in ("1", "yes", "true"):
                     import staging
                     sc = self.tl["scenes"][si]
@@ -2299,23 +2315,28 @@ class Renderer:
             for z_, im_, x_, y_ in st.prop_layers(t):
                 layers.append((z_, len(layers), self.graded_sprite(im_, si), x_, y_))
         zzz_marks = []
+        actor_states = {name: st.state(name, t) if st is not None and st.controls(name) else None
+                        for name in pos}
+        live_x = {name: state["x"] if state else pos[name]["x"]
+                  for name, state in actor_states.items() if not state or not state["hidden"]}
         for name, p in pos.items():
-            c = self.plan["characters"][name]
+            c = self._appearance_at(name, t)
             z = p.get("z", 0.0)
             scale, person_floor = _perspective(z, H, floor)
             h = max(8, int(p["h"] * scale))
             u = h / 100.0
-            sst = st.state(name, t) if (st is not None and st.controls(name)) else None
+            sst = actor_states[name]
             if sst is not None and sst["hidden"]:
                 continue
             if c.get("animal") and st is not None and st.is_held(name, t):
                 continue
             blink = ((t + c["phase"]) % (3.6 + c["phase"] * 0.2)) < 0.12
-            expr, arm, mouth, yoff = None, "rest", 0, 0.0
+            expr, previous_expr, expression_mix = self._expression_at(si, name, t)
+            arm, mouth, yoff, viseme = "rest", 0, 0.0, None
             look, legs, head_dy = 0, 0, 0
             x = p["x"]
-            if speaker and name != speaker and speaker in pos:
-                look = 1 if pos[speaker]["x"] > p["x"] else -1
+            if speaker and name != speaker and speaker in live_x:
+                look = 1 if live_x[speaker] > live_x[name] else -1
                 # listeners nod now and then
                 if self.anim.get("idle") and ((t + c["phase"] * 1.7) % 3.1) < 0.28 and not c.get("animal"):
                     head_dy = 1
@@ -2337,7 +2358,13 @@ class Renderer:
                     look = 1 if edge < 0 else -1
             if name == speaker:
                 expr = seg["expr"]
-                look = p["side"]
+                peers = [peer for peer in live_x if peer != name
+                         and not self.plan["characters"][peer].get("animal")]
+                if peers:
+                    peer = min(peers, key=lambda peer: abs(live_x[peer] - live_x[name]))
+                    look = 1 if live_x[peer] > live_x[name] else -1
+                else:
+                    look = 0
                 lt = t - seg["start"]
                 if speaking:
                     if preview_mouth is not None:
@@ -2345,6 +2372,8 @@ class Renderer:
                     elif seg["levels"] is not None:
                         fi = min(int(lt * FPS), len(seg["levels"]) - 1)
                         mouth = int(seg["levels"][fi])
+                        if seg.get("visemes"):
+                            viseme = seg["visemes"][min(fi, len(seg["visemes"]) - 1)]
                     else:
                         mouth = 2 if int(lt * 8) % 2 else 1
                     yoff -= abs(math.sin(lt * 7)) * 0.8 * u
@@ -2392,7 +2421,8 @@ class Renderer:
                 arm = ("tail", int(round(self._tail_secondary(c, sc["start"], t, speed) / 10.0) * 10))
             if sst is None:
                 sprite, ax, ay = draw_character(c, h, mouth, blink, expr, arm, look, p["side"], legs, head_dy,
-                                                character_style=self.character_style)
+                                                character_style=self.character_style, previous_expr=previous_expr,
+                                                expression_mix=expression_mix, viseme=viseme)
                 px, py = int(x - ax), int(person_floor - ay + yoff)
                 if LOOK3D:
                     self._ground_shadow(img, x, person_floor, sprite.width * (0.7 if c.get("ghost") else 1),
@@ -2419,6 +2449,7 @@ class Renderer:
                 arm = sst["arm"]
             if sst["sleeping"]:
                 expr, mouth, blink = "sleep", 0, True
+                previous_expr, expression_mix, viseme = None, 1.0, None
                 head_dy = 0
             pose = sst["pose"] if sst["pose"] in ("sit", "plant", "water") else "stand"
             side_ = (1 if (sst["look"] or p["side"]) > 0 else -1) if sst["arm"] else p["side"]
@@ -2428,8 +2459,10 @@ class Renderer:
                 arm = "carry"
             sprite, ax, ay = draw_character(c, h, mouth, blink, expr, arm, look, side_, legs, head_dy,
                                             pose=pose, lean=sst["lean"], hold=None if held_name else sst["hold"],
-                                            character_style=self.character_style)
+                                            character_style=self.character_style, previous_expr=previous_expr,
+                                            expression_mix=expression_mix, viseme=viseme)
             if held_name and self.character_style == "cpu3d":
+                sprite = sprite.copy()  # Never paint a carried pet into the cached base pose.
                 pet = self.plan["characters"][held_name]
                 pet_h = max(42, int(h * 0.30))
                 pet_sprite, _, _ = draw_character(pet, pet_h, blink=False, arm=("tail", int(t * 90) % 40 - 20),
@@ -2688,17 +2721,37 @@ def prepare(script_text, video_lang="auto", progress=print, kind="auto"):
 
 
 def apply_cast(plan, cast):
-    """Changes from the Preview cast panel: {NAME: {"type": ..., "voice": ...}}."""
+    """Apply voice/type and whitelisted visual editor choices to stable profiles."""
     for name, ov in (cast or {}).items():
         name = name.upper()
         c = plan["characters"].get(name)
         if not c or not isinstance(ov, dict):
             continue
         opts = dict(c.get("opts") or {})
-        if ov.get("voice"):
-            opts["voice"] = ov["voice"]
+        if "voice" in ov:
+            if ov["voice"]:
+                opts["voice"] = ov["voice"]
+            else:
+                opts.pop("voice", None)
+        appearance = ov.get("appearance")
+        if isinstance(appearance, dict):
+            for key in ("shirt", "pants", "skin", "hair", "hairstyle", "outfit", "glasses", "hat"):
+                if key in appearance and isinstance(appearance[key], str):
+                    opts[key] = appearance[key]
         t = ov.get("type") if ov.get("type") in TYPES else c["type"]
         plan["characters"][name] = _make_character(name, t, opts)
+
+
+def appearance_options(character):
+    """Resolved values for the visual editor (including generated defaults)."""
+    def color(value):
+        return "#%02x%02x%02x" % tuple(value)
+    look = character.get("look") or {}
+    return {"shirt": color(character["shirt"]), "pants": color(character["pants"]),
+            "skin": color(character["skin"]), "hair": color(character["hair_c"]),
+            "hairstyle": look.get("hair", ""), "outfit": look.get("outfit", ""),
+            "glasses": "yes" if character.get("glasses") else "no",
+            "hat": color(character["hat"]) if character.get("hat") else "none"}
 
 
 # second, third ... character of the same type: other clothes / hair / skin so they can be told apart

@@ -4,6 +4,20 @@ import cartoon
 
 
 class RendererLookupTests(unittest.TestCase):
+    def test_expression_timing_is_seekable_and_does_not_use_other_speakers(self):
+        renderer = self.make_renderer()
+        renderer.tl["segs"][0]["expr"] = "sad"
+        renderer.tl["segs"][2]["expr"] = "angry"
+        renderer._index_timeline()
+        for t in (0.25, 0.125, 0.0, 2.5, 0.125):
+            expr, previous, blend = renderer._expression_at(0, "RAVI", t)
+            self.assertEqual(expr, "sad")
+            self.assertIsNone(previous)
+            self.assertGreaterEqual(blend, 0)
+            self.assertLessEqual(blend, 1)
+        self.assertEqual(renderer._expression_at(0, "RAVI", 0.125)[2], 0.5)
+        self.assertEqual(renderer._expression_at(1, "RAVI", 6.2), (None, None, 1.0))
+
     def make_renderer(self):
         renderer = cartoon.Renderer.__new__(cartoon.Renderer)
         renderer.tl = {

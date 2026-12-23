@@ -62,6 +62,38 @@ Run `python diagnostics.py` (or use the virtual environment's Python) to check P
 
 Full feature notes: [PROJECT_NOTES.md](PROJECT_NOTES.md).
 
+## CPU character controls
+
+Choose **CPU low-poly 3D** for locally rendered characters and built-in backgrounds.
+Preview includes an **Appearance** editor for colors, hair, clothing, hats and glasses.
+Saved cartoon projects restore those overrides, render style, music, logo and intro/outro.
+Voices still use free online Edge TTS; this is not an offline speech model.
+
+Character declarations retain explicit settings through preview and final rendering:
+
+```text
+character: RAVI, boy, shirt=blue, hairstyle=side, glasses=yes, hat=red
+character: PRIYA, girl
+scene: park, RAVI, PRIYA
+stage: RAVI wear outfit=jacket, shirt=red, hat=none
+stage: RAVI hold book
+RAVI: Here is my book.
+stage: RAVI give PRIYA
+RAVI: This book is for you to read.
+scene: home, RAVI, PRIYA
+PRIYA: I brought the book home.
+stage: PRIYA release book
+stage: RAVI wear reset
+RAVI: Back to my original clothes.
+```
+
+Clothing and held objects persist across scenes until changed or released. `give`
+transfers the held object after approaching the recipient, if their hands are free.
+Simple English and Hindi clothing-change narration is recognized; explicit stage
+directives are available for ambiguous scripts. CPU3D speech uses amplitude plus
+spelling-based mouth-shape hints within TTS word timings, not phoneme recognition.
+The renderer remains stylized, with head turns rather than full-body 3D rotations.
+
 To refresh the dependency lock with [uv](https://docs.astral.sh/uv/):
 
 ```bash

@@ -1,0 +1,26 @@
+language: hi-IN
+character: RAVI, boy, shirt=blue, hairstyle=side, eyes=round, hat=red
+character: PRIYA, girl, shirt=purple, hairstyle=plaits, eyes=big, glasses=yes
+character: KITTY, cat, fur=orange
+scene: park, RAVI, PRIYA
+RAVI: (happy) आज पार्क में आकर बहुत अच्छा लग रहा है।
+PRIYA: (surprised) अरे! पेड़ पर इतना बड़ा फूल है!
+stage: RAVI walkto PRIYA
+RAVI: (sad) मेरी किताब खो गई है।
+PRIYA: (angry) अपनी चीजों का ध्यान रखना चाहिए।
+RAVI: (think) शायद मैंने किताब घर पर रखी है।
+PRIYA: (laugh) तो चलो, घर जाकर उसे ढूंढते हैं!
+scene: home, RAVI, PRIYA, KITTY
+stage: RAVI wear shirt=red, outfit=jacket, hat=none
+stage: RAVI hold book
+RAVI: (happy) देखो, मेरी किताब यहाँ है।
+stage: RAVI give PRIYA
+RAVI: (happy) यह किताब तुम्हारे लिए है। इसे ध्यान से पढ़ना।
+PRIYA: (happy) धन्यवाद! अब मैं यह किताब पढ़ सकती हूँ।
+stage: RAVI hold KITTY
+RAVI: (happy) चलो बिल्ली, अब हम पार्क में चलते हैं।
+scene: park, RAVI, PRIYA, KITTY
+PRIYA: (happy) मेरी किताब और हमारी बिल्ली दोनों साथ हैं।
+stage: RAVI release KITTY
+stage: RAVI wear reset
+RAVI: (happy) अब बिल्ली खेल सकती है।

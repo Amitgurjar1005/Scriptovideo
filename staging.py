@@ -462,6 +462,7 @@ class SceneStage:
         self.tracks = {}                     # name -> list of keyframes
         self.curve_cache = {}                # movement segment -> arc-length lookup table
         self.hold = {}                       # name -> [(t, item)]
+        self.transfers = []
         self.zzz = {}                        # name -> [(t0, t1)] sleeping
         self._build(events)
 
@@ -591,6 +592,27 @@ class SceneStage:
             base = self.base.get(nm, {})
             home = (spots.get(nm, base.get("x", self.W / 2)), base.get("z", 0.0))
             self.tracks[nm] = self._track(nm, evs, home)
+        ownership = [(t, 0, who, item) for who, track in self.hold.items() for t, item in track]
+        ownership += [(t, 1, who, recipient) for t, who, recipient in self.transfers]
+        self.hold = {}
+        current = {}
+        resolved = []
+        for t, kind, who, value in sorted(ownership, key=lambda event: (event[0], event[1])):
+            if kind == 0:
+                if value in self.chars and self.chars[value].get("animal"):
+                    for owner, item in list(current.items()):
+                        if owner != who and item == value:
+                            current[owner] = None
+                            self.hold.setdefault(owner, []).append((t, None))
+                current[who] = value
+                self.hold.setdefault(who, []).append((t, value))
+            elif who != value and current.get(who) and not current.get(value):
+                item = current[who]
+                current[who], current[value] = None, item
+                self.hold.setdefault(who, []).append((t, None))
+                self.hold.setdefault(value, []).append((t, item))
+                resolved.append((t, who, value))
+        self.transfers = resolved
 
     def _dur_to(self, a, b, speed):
         dx = abs(a[0] - b[0]) + abs(a[1] - b[1]) * self.W * 0.35
@@ -723,13 +745,15 @@ class SceneStage:
                                    prop=prop))
             elif act == "stand":
                 get_up(t)
-            elif act in ("walkto", "bend", "write"):
+            elif act in ("walkto", "bend", "write", "give"):
                 target = "board" if act == "write" else tg
                 at = get_up(t)
                 spot = self._target_spot(nm, target, cur, at) if target else None
                 if spot:
                     at = move(spot, at=at)
-                if act == "bend":
+                if act == "give" and tg in self.chars and tg != nm:
+                    self.transfers.append((at + 0.4, nm, tg))
+                elif act == "bend":
                     if tg:
                         self.bend_at.setdefault(tg, at)
                     kf.append(dict(t=at, dur=2.2, pose="bend", x0=kf[-1]["x1"], z0=kf[-1]["z1"], x1=kf[-1]["x1"],
@@ -790,7 +814,7 @@ class SceneStage:
             elif act == "hold" and (tg in HOLDABLE or
                                      (tg in self.chars and self.chars[tg].get("animal"))):
                 self.hold.setdefault(nm, []).append((t, tg))
-            elif act == "release":
+            elif act in ("release", "drop"):
                 self.hold.setdefault(nm, []).append((t, None))
         # sleeping time (for the Zzz)
         for i, k in enumerate(kf):
@@ -921,11 +945,24 @@ class SceneStage:
                     st["arm"] = "carry"
                 elif item is None:
                     st["arm"] = "rest"
+        for at, giver, recipient in self.transfers:
+            if at - 0.4 <= t < at + 0.4 and nm in (giver, recipient):
+                other = recipient if nm == giver else giver
+                st["look"] = 1 if self.position(other, t)[0] > x else -1
+                st["arm"] = "reach" if not self.chars.get(st["hold"], {}).get("animal") else "carry"
         return st
+
+    def held_item(self, who, t):
+        item = None
+        for start, value in self.hold.get(who, []):
+            if start > t:
+                break
+            item = value
+        return item
 
     def is_held(self, name, t):
         """Whether this animal entity is currently attached to a character's hold action."""
-        return any(item == name and t >= start for events in self.hold.values() for start, item in events)
+        return any(self.held_item(who, t) == name for who in self.hold)
 
     def bed_head_x(self, nm, t):
         bed = self.props.get("bed")

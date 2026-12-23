@@ -11,6 +11,45 @@ def setup_script(characters, scene_count=1):
 
 
 class CharacterConsistencyTests(unittest.TestCase):
+    def test_visual_editor_round_trip_preserves_colors_accessories_and_auto_voice(self):
+        script = "character: RAVI, boy, voice=en-IN-PrabhatNeural\nscene: park\nRAVI: Hello."
+        cast = {"RAVI": {"type": "boy", "voice": "", "appearance": {
+            "shirt": "#aa2233", "pants": "#223344", "hairstyle": "curly", "outfit": "hoodie",
+            "glasses": "yes", "hat": "blue"}}}
+        first = cartoon._setup_plan(script, [], cast=cast)["characters"]["RAVI"]
+        self.assertIsNone(first["voice"])
+        self.assertEqual(first["shirt"], (170, 34, 51))
+        self.assertTrue(first["glasses"])
+        resolved = cartoon.appearance_options(first)
+        second = cartoon._setup_plan(script, [], cast={"RAVI": {"type": "boy", "voice": "", "appearance": resolved}})["characters"]["RAVI"]
+        self.assertEqual(cartoon.appearance_options(second), resolved)
+
+    def test_full_prepare_preserves_explicit_visual_and_voice_options(self):
+        source = ("language: hi-IN\ncharacter: RAVI, boy, shirt=blue, hairstyle=side, eyes=round, "
+                  "hat=red, glasses=yes, pitch=+10Hz\nscene: park\nRAVI: नमस्ते।")
+        for kind in ("auto", "story"):
+            text, notes, locale = cartoon.prepare(source, progress=lambda *_: None, kind=kind)
+            plan = cartoon._setup_plan(text, notes)
+            ravi = plan["characters"]["RAVI"]
+            self.assertEqual(ravi["shirt"], cartoon.COLORS["blue"])
+            self.assertEqual(ravi["look"]["hair"], "side")
+            self.assertEqual(ravi["hat"], cartoon.COLORS["red"])
+            self.assertTrue(ravi["glasses"])
+            self.assertEqual(ravi["pitch"], "+10Hz")
+
+    def test_same_name_customization_invalidates_sprite_without_mutating_old_pose(self):
+        import copy
+        original = cartoon._make_character("RAVI", "boy", {"shirt": "blue", "hairstyle": "side"})
+        snapshot = copy.deepcopy(original)
+        for style in ("vector", "cpu3d"):
+            before = cartoon.draw_character(original, 140, character_style=style)[0].tobytes()
+            customized = copy.deepcopy(original)
+            customized["shirt"] = (220, 40, 40)
+            after = cartoon.draw_character(customized, 140, character_style=style)[0].tobytes()
+            self.assertNotEqual(before, after)
+            self.assertEqual(before, cartoon.draw_character(original, 140, character_style=style)[0].tobytes())
+        self.assertEqual(original, snapshot)
+
     def test_character_profile_is_shared_across_ten_scenes(self):
         plan = setup_script(["character: RAVI, boy, shirt=blue, glasses=yes"], scene_count=10)
         ravi = plan["characters"]["RAVI"]

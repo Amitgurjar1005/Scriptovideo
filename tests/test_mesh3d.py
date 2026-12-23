@@ -5,6 +5,39 @@ import mesh3d
 
 
 class CpuMeshTests(unittest.TestCase):
+    def test_held_props_have_distinct_shapes_and_follow_the_acting_hand(self):
+        c = cartoon._make_character("RAVI", "boy", {})
+        outputs = [mesh3d.render_character(c, 160, hold=prop, arm="reach")[0].tobytes()
+                   for prop in ("book", "cup", "phone", "ball", "flower", "umbrella")]
+        self.assertEqual(len(set(outputs)), 6)
+        left = mesh3d.render_character(c, 160, hold="book", arm="reach", side=-1)[0]
+        right = mesh3d.render_character(c, 160, hold="book", arm="reach", side=1)[0]
+        self.assertNotEqual(left.tobytes(), right.tobytes())
+
+    def test_blink_closes_eye_whites_and_dot_eyes(self):
+        import numpy as np
+        for eye in ("round", "dot"):
+            c = cartoon._make_character("RAVI", "boy", {"eyes": eye, "skin": "tan"})
+            opened = mesh3d.render_character(c, 180)[0]
+            closed = mesh3d.render_character(c, 180, blink=True)[0]
+            self.assertNotEqual(opened.tobytes(), closed.tobytes())
+            if eye == "round":
+                def whites(image):
+                    a = np.asarray(image)
+                    return ((a[:, :, :3] > 235).all(axis=2) & (a[:, :, 3] > 0)).sum()
+                self.assertLess(whites(closed), whites(opened))
+
+    def test_direction_changes_head_geometry_and_speech_hints_preserve_silence(self):
+        c = cartoon._make_character("RAVI", "boy", {"hairstyle": "side", "hat": "red"})
+        left = mesh3d.render_character(c, 180, look=-1)[0]
+        right = mesh3d.render_character(c, 180, look=1)[0]
+        self.assertNotEqual(left.getchannel("A").tobytes(), right.getchannel("A").tobytes())
+        silent = mesh3d.render_character(c, 180, mouth=0)[0]
+        self.assertEqual(silent.tobytes(), mesh3d.render_character(c, 180, mouth=0, viseme="round")[0].tobytes())
+        rounded = mesh3d.render_character(c, 180, mouth=2, viseme="round")[0]
+        wide = mesh3d.render_character(c, 180, mouth=2, viseme="wide")[0]
+        self.assertNotEqual(rounded.tobytes(), wide.tobytes())
+
     def test_z_buffer_keeps_nearer_triangle_over_farther_triangle(self):
         vertices = [
             (-20, -10, 0, 0, 0, 1, (220, 20, 20)),
@@ -55,6 +88,15 @@ class CpuMeshTests(unittest.TestCase):
         self.assertNotEqual(happy.tobytes(), angry.tobytes())
         self.assertEqual(angry.tobytes(), angry_repeat.tobytes())
 
+    def test_cpu3d_emotion_shapes_change_eyes_and_mouth(self):
+        c = {"skin": (205, 150, 110), "shirt": (50, 125, 230), "pants": (40, 70, 155),
+             "hair_c": (60, 42, 32), "kid": True, "male": True, "look": {}}
+        expressions = ("happy", "sad", "angry", "surprised", "think", "laugh")
+        closed = [mesh3d.render_character(c, 150, expr=expr)[0].tobytes() for expr in expressions]
+        talking = [mesh3d.render_character(c, 150, mouth=2, expr=expr)[0].tobytes() for expr in expressions]
+        self.assertEqual(len(set(closed)), len(expressions))
+        self.assertEqual(len(set(talking)), len(expressions))
+
     def test_fabrik_arm_keeps_bone_lengths_and_reaches_target(self):
         root, elbow, hand = mesh3d.fabrik_arm((0, 0), (13, 12), (8, 7))
         self.assertAlmostEqual(((elbow[0] - root[0]) ** 2 + (elbow[1] - root[1]) ** 2) ** 0.5,
@@ -70,6 +112,29 @@ class CpuMeshTests(unittest.TestCase):
         standing = mesh3d.render_character(c, 140, arm="reach", pose="stand")[0]
         planting = mesh3d.render_character(c, 140, arm="reach", pose="plant", lean=20)[0]
         self.assertNotEqual(standing.tobytes(), planting.tobytes())
+
+    def test_profile_accessories_and_outfit_patterns_change_cpu3d_appearance(self):
+        c = {"skin": (205, 150, 110), "shirt": (50, 125, 230), "pants": (40, 70, 155),
+             "hair_c": (60, 42, 32), "kid": False, "male": True,
+             "look": {"hair": "short", "outfit": "shirt", "eyes": "round"}}
+        base = mesh3d.render_character(c, 150)[0]
+        dressed = dict(c, glasses=True, look={"hair": "curly", "outfit": "stripes", "eyes": "big",
+                                              "freckles": True, "mustache": True})
+        detailed = mesh3d.render_character(dressed, 150)[0]
+        self.assertNotEqual(base.tobytes(), detailed.tobytes())
+
+    def test_cpu3d_outfit_and_mouth_profiles_are_independent_and_deterministic(self):
+        common = {"skin": (205, 150, 110), "shirt": (50, 125, 230), "pants": (40, 70, 155),
+                  "hair_c": (60, 42, 32), "kid": False, "male": True}
+        shirt = dict(common, look={"hair": "short", "outfit": "shirt", "mouth": "smile"})
+        jacket = dict(common, look={"hair": "short", "outfit": "jacket", "mouth": "smile"})
+        smirk = dict(common, look={"hair": "short", "outfit": "shirt", "mouth": "smirk"})
+        shirt_img = mesh3d.render_character(shirt, 150, mouth=1)[0]
+        jacket_img = mesh3d.render_character(jacket, 150, mouth=1)[0]
+        smirk_img = mesh3d.render_character(smirk, 150, mouth=1)[0]
+        self.assertNotEqual(shirt_img.tobytes(), jacket_img.tobytes())
+        self.assertNotEqual(shirt_img.tobytes(), smirk_img.tobytes())
+        self.assertEqual(smirk_img.tobytes(), mesh3d.render_character(smirk, 150, mouth=1)[0].tobytes())
 
 
 if __name__ == "__main__":

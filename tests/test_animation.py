@@ -1,6 +1,7 @@
 import unittest
 import copy
 import math
+from unittest import mock
 
 import cartoon
 import understand
@@ -8,6 +9,34 @@ import staging
 
 
 class AnimationStagingTests(unittest.TestCase):
+    def test_object_transfer_has_one_owner_and_survives_scene_change(self):
+        plan = cartoon.parse("character: NINA, woman\ncharacter: AMIT, man\nscene: park, NINA, AMIT\n"
+                             "stage: NINA hold book\nNINA: I have a book.\n"
+                             "stage: NINA give AMIT\nNINA: Here is the book for you to read and enjoy.\n"
+                             "AMIT: Thank you for sharing this lovely book with me.\n"
+                             "scene: home, NINA, AMIT\nAMIT: I still have the book.\n"
+                             "stage: AMIT drop book\nAMIT: I am putting it down.")
+        tl = cartoon.build_timeline(plan, 640, 360, fake_audio=True, progress=lambda *_: None)
+        r = cartoon.Renderer(plan, tl, 640, 360, progress=lambda *_: None)
+        stage = r.stage(0)
+        at, giver, recipient = stage.transfers[0]
+        self.assertEqual(stage.held_item(giver, at - 0.01), "book")
+        self.assertIsNone(stage.held_item(recipient, at - 0.01))
+        self.assertIsNone(stage.held_item(giver, at + 0.01))
+        self.assertEqual(stage.held_item(recipient, at + 0.01), "book")
+        home = r.stage(1)
+        self.assertEqual(home.held_item("AMIT", tl["scenes"][1]["start"] + 0.1), "book")
+        self.assertIsNone(home.held_item("AMIT", tl["segs"][-1]["start"] + 0.1))
+
+    def test_released_animal_is_no_longer_hidden(self):
+        plan = cartoon.parse("character: NINA, woman\ncharacter: KITTY, cat\nscene: park, NINA, KITTY\n"
+                             "stage: NINA hold KITTY\nNINA: Here is my cat.\n"
+                             "stage: NINA release KITTY\nNINA: Go play now.")
+        tl = cartoon.build_timeline(plan, 320, 180, fake_audio=True, progress=lambda *_: None)
+        stage = cartoon.Renderer(plan, tl, 320, 180, progress=lambda *_: None).stage(0)
+        self.assertTrue(stage.is_held("KITTY", tl["segs"][0]["start"] + 0.1))
+        self.assertFalse(stage.is_held("KITTY", tl["segs"][1]["start"] + 0.1))
+
     def test_cpu_perspective_projection_scales_and_raises_distant_marks(self):
         scale_front, floor_front = cartoon._perspective(0.0, 720, 676)
         scale_back, floor_back = cartoon._perspective(0.5, 720, 676)
@@ -153,6 +182,18 @@ class AnimationStagingTests(unittest.TestCase):
         home_t = timeline["scenes"][home_scene]["start"] + 0.2
         self.assertEqual(home_stage.state("MINU", home_t)["hold"], "KITTEN")
         self.assertTrue(home_stage.is_held("KITTEN", home_t))
+        renderer.prepare_backgrounds()
+        cached_poses = []
+        draw = cartoon.draw_character
+        def track_pose(*args, **kwargs):
+            result = draw(*args, **kwargs)
+            cached_poses.append((result[0], result[0].tobytes()))
+            return result
+        with mock.patch.object(cartoon, "draw_character", side_effect=track_pose):
+            renderer.frame(home_t)
+        self.assertTrue(cached_poses)
+        for image, before in cached_poses:
+            self.assertEqual(image.tobytes(), before, "Carrying a pet must not modify cached actor poses")
 
     def test_walking_changes_position_and_swings_legs(self):
         timeline, stage = self.make_stage([("walk", "I am walking.")])
